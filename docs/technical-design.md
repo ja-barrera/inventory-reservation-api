@@ -1,8 +1,8 @@
 # Inventory & Reservation API — Technical Design (A02)
 
-Framework: 1.2.0 | Project: 01 | Version: 0.3.0 | Status: Approved design — handoff clarification
+Framework: 1.3.0 | Project: 01 | Version: 0.4.0 | Status: Approved design — artifact protocol alignment
 
-Specification: [A01](project-specification.md) v0.3.0. A01 scope and targets were approved by instruction to proceed; A02 was explicitly approved. The local-first and handoff policies are incorporated without changing the approved architecture or requirements. Read the [project handoff](../AGENTS.md) and common framework before proceeding. This document designs against all 20 requirements. Nothing below is a measured result.
+Specification: [A01](project-specification.md) v0.4.0. A01 scope and targets were approved by instruction to proceed; A02 was explicitly approved. The local-first and handoff policies are incorporated without changing the approved architecture or requirements. Read the [project handoff](../AGENTS.md) and common framework before proceeding. This document designs against all 20 requirements. Nothing below is a measured result.
 
 ## 1. Architecture
 
@@ -166,6 +166,19 @@ Use READ COMMITTED, explicit row lock per SKU and a short transaction. Lock orde
 
 ### Confirm, cancel and expire
 
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: reservation committed
+    PENDING --> CONFIRMED: eligible confirm
+    PENDING --> CANCELLED: eligible cancel
+    PENDING --> EXPIRED: deadline reached + release committed
+    CONFIRMED --> [*]
+    CANCELLED --> [*]
+    EXPIRED --> [*]
+```
+
+The terminal transitions are exclusive. Eligibility and effects are described below; an overdue PENDING row is still physically held until expiry processing commits. Exact decision-time versus commit-time interpretation remains a recorded owner clarification before B06.
+
 After acquiring both locks, obtain one authoritative DB wall-clock timestamp (clock_timestamp(), not transaction-start now()). If PENDING and timestamp is strictly before expires_at, confirm moves held into confirmed or cancel moves held into available; write finalized_at using that decision time. At or after expiry, reject confirm/cancel with a stored conflict; only expiry processing releases stock. Terminal rows never mutate again. The guarded transition is the decision/linearization point if the transaction commits; if commit fails it never happened. A transition decided before expiry may commit just after expiry; an operation queued before expiry but deciding afterwards cannot confirm. This interpretation must be verified against A01.
 
 Expiry process reads small ordered due-date batches (e.g. 100 candidates, without acquiring reservation locks), then performs one short transaction per candidate with the same ordering and recheck. Use bounded concurrency (initially 4) across SKUs; never mark expiry complete outside the transaction. Sleep up to 250 ms when no due work; keep draining while backlog exists; use a bounded retry delay for transient errors and record failures. Multiple processes may pick the same candidate; the second observes terminal state/no-ops. Keep one expiry process initially; horizontal API growth does not require changing it.
@@ -246,6 +259,28 @@ Explicitly review cost drivers (Fargate/ECR/RDS, ALB, networking, storage/backup
 | Per-instance throttling not global | Bound aggregate concurrency; document scaling effects; no Redis solely for quotas. | RNF-SEC-02 |
 | Reference budget targets unproven | Profile with load generator separated; fix bottlenecks or seek explicit target revision; never relax correctness. | RNF-SCA-01/02 |
 
+### Artifact selection (framework v1.3.0)
+
+The table applies the common triggers to the **already approved scope**. Selection means required/planned, not implemented. A01/A02/three ADRs exist; all executable artifacts and measured evidence remain pending.
+
+| Artifact / trigger | Status | Rationale / requirements | Location or planned task |
+|---|---|---|---|
+| A01, A02, A03, A05, A06, A07 | Selected | Common artifacts; 20 requirements, five attributes and closure plan | A01/A02 exist, A03 seeded; B12 completes A05/A06/A07 with actual evidence |
+| Container overview; context/component/deployment detail | Selected (embedded) | Single modular service + worker, proxy/DB/telemetry/backup; boundaries and topology | A02 §§1, 6; external actor and module responsibilities included, no separate diagrams needed |
+| HTTP interface / OpenAPI | Selected | RF-01–05, RF-07/08; auth and error contracts | A02 §3; generated OpenAPI and contract checks B03/B05/B06 |
+| Asynchronous event/message or external tool contract | Not Applicable | Internal DB polling has no broker/pub-sub or external tool API; RF-06 is worker state, not published events | A02 §§1, 4; no broker or AsyncAPI |
+| Relational data model, migrations, backup/restore | Selected | RF-01–08, RNF-REL-01/04, RNF-MAI-02 | ER diagram §3; Alembic/seed B01/B02/B12; backup B10 |
+| Reservation state and critical transaction flows | Selected | RF-03–06/08, RNF-REL-01/02/03; guard, lock, receipt and failure semantics | A02 §4 (state and reserve sequence, other flows in prose); B04/B06/B07 |
+| ADRs for material decisions | Selected | Lock ordering/concurrency, atomic receipts and durable expiry | Three existing accepted ADRs; no new architectural decision |
+| Threat model/trust boundaries | Selected (embedded) | RNF-SEC-01/02; private DB, TLS, owner and role checks | A02 §§1, 5; security tests B03/B08; no separate threat report |
+| Local deployment/config, CI, limits and rollback | Selected | RNF-MAI-01/02, RNF-SCA-01/02, RNF-SEC-02 | A02 §§5–6; Compose/Nginx, CI/Makefile B01/B08, release/migration checks B12; separate AWS provisioning/IaC execution N/A, closure migration plan remains mandatory |
+| Operational runbooks | Selected (embedded) | RNF-REL-02/03/04, RNF-OBS-02; DB outage, expiry backlog, data loss, overload | A02 §6; B09/B10/B11 update and validate |
+| LLM/ML/RAG artifacts and agent/tool contracts | Not Applicable | A01 excludes AI; no model, prompt, retrieval or agent execution in scope | No AI evaluation dataset or tool contracts |
+| Automated tests, production load/fault tests and security scans | Selected | All RF/RNF, real PostgreSQL; test cases/coverage and safe stop conditions | B02–B11; k6/async harness and actual evidence B11/B12 |
+| Instrumentation, dashboards/alerts and validation evidence | Selected | RNF-OBS-01/02 and all quality requirements | B09; A05 scenario mapping below; raw evidence, no fabricated measurements |
+
+The only open behavior clarification is the pre-deadline decision vs post-deadline commit rule (§9); obtain owner confirmation before B06. No new requirements or ADRs are introduced.
+
 ## 8. Initial implementation backlog and validation plan
 
 This section is the seed for A03 (GitHub Issues), not a second permanent backlog. Move the items to the tracker when implementation starts. IDs below are temporary; use actual issue references later. The owner implements and runs tests by default; the mentor prepares plans and reviews owner-supplied results only. A separate implementation agent must receive explicit assignment.
@@ -286,28 +321,35 @@ For each issue, use the referenced A01 criteria and scenario table below to defi
 
 Initial A05 scenario mapping (all Not Executed; expected values authoritative in A01):
 
-| Validation | Scenario | Requirement |
-|---|---|---|
-| VAL-FUN-01 | HTTP happy paths, invalid inputs, state/ownership and expiry behavior | RF-01–07 |
-| VAL-FUN-02 | Every POST replay, mismatch, 24h retention | RF-08 |
-| VAL-SEC-01 | Negative authentication/role/owner matrix | RNF-SEC-01 |
-| VAL-SEC-02 | Injection, input limits, scans, abusive client, TLS and redaction | RNF-SEC-02 |
-| VAL-REL-01 | Three 10k bursts; confirm/cancel/expiry races, reconcile snapshots | RNF-REL-01 |
-| VAL-REL-02 | Duplicate key, kill process pre/post commit, DB outage and recovery | RNF-REL-02 |
-| VAL-REL-03 | Nominal expiry timing; interruption and 1k overdue drain | RNF-REL-03 |
-| VAL-REL-04 | Scripted destructive-loss snapshot restore and timing | RNF-REL-04 |
-| VAL-SCA-01 | A01 nominal load; per-route percentiles and dropped load | RNF-SCA-01 |
-| VAL-SCA-02 | Ramp, spike, soak, equal-budget replica comparison | RNF-SCA-02 |
-| VAL-MAI-01 | CI checks, coverage and invariant test review | RNF-MAI-01 |
-| VAL-MAI-02 | Clean checkout, duration change and compatible migration | RNF-MAI-02 |
-| VAL-OBS-01 | Dashboard, trace/log correlation; redaction smoke | RNF-OBS-01 |
-| VAL-OBS-02 | DB outage and expiry backlog alert/diagnosis drills | RNF-OBS-02 |
+| Validation | Scenario | Requirement | Design | Producing tasks |
+|---|---|---|---|---|
+| VAL-FUN-01 | HTTP happy paths, invalid inputs, state/ownership and expiry behavior | RF-01–07 | §§3–5 | B02, B03, B05, B06, B07 |
+| VAL-FUN-02 | Every POST replay, mismatch, 24h retention | RF-08 | §§3–4 / ADR-002 | B04, B05, B06, B07 |
+| VAL-SEC-01 | Negative authentication/role/owner matrix | RNF-SEC-01 | §§3, 5 | B03, B05, B06 |
+| VAL-SEC-02 | Injection, input limits, scans, abusive client, TLS and redaction | RNF-SEC-02 | §§3, 5–6 | B01, B03, B08, B09 |
+| VAL-REL-01 | Three 10k bursts; confirm/cancel/expiry races, reconcile snapshots | RNF-REL-01 | §§3–5 / ADR-001, ADR-003 | B02, B06, B07, B11 |
+| VAL-REL-02 | Duplicate key, kill process pre/post commit, DB outage and recovery | RNF-REL-02 | §§4–6 / ADR-002 | B04, B08 |
+| VAL-REL-03 | Nominal expiry timing; interruption and 1k overdue drain | RNF-REL-03 | §§4–5 / ADR-003 | B07, B11 |
+| VAL-REL-04 | Scripted destructive-loss snapshot restore and timing | RNF-REL-04 | §6 | B10 |
+| VAL-SCA-01 | A01 nominal load; per-route percentiles and dropped load | RNF-SCA-01 | §§2, 5 | B08, B09, B11 |
+| VAL-SCA-02 | Ramp, spike, soak, equal-budget replica comparison | RNF-SCA-02 | §§5–6 | B08, B09, B11 |
+| VAL-MAI-01 | CI checks, coverage and invariant test review | RNF-MAI-01 | §§1, 3, 5 | B01, B02, B06, B12 |
+| VAL-MAI-02 | Clean checkout, duration change and compatible migration | RNF-MAI-02 | §§3, 5–6 | B01, B02, B12 |
+| VAL-OBS-01 | Dashboard, trace/log correlation; redaction smoke | RNF-OBS-01 | §5 | B09 |
+| VAL-OBS-02 | DB outage and expiry backlog alert/diagnosis drills | RNF-OBS-02 | §§5–6 | B09 |
 
 Record the actual version, local environment, commands, load, raw results and safe-stop thresholds in A05 before execution; abort on data corruption, host safety limit or runaway disk/queue growth. No live public targets or AWS calls. Report cloud-specific checks as unvalidated unless separately approved and executed.
 
+### Documentary cross-artifact review (v0.4.0)
+
+- Basis: A01/A02 v0.4.0; ADR-001/002/003 Accepted and unchanged; A03 seed B01–B12 and A05 seed VAL-FUN-01–VAL-OBS-02. Prior owner approvals cover A01 scope and design; this is process alignment, not new approval of results.
+- Forward review: 8/8 RF and 12/12 RNF have design, producing task and planned validation links in the table above; all five attributes and eight focus competencies are mapped. Use the complete acceptance conditions in A01 for each linked scenario (including every numeric threshold/zero-violation condition), not the short labels in the table. No evidence is yet executed.
+- Reverse review: all 12 seed items have approved requirement, risk, focus or enabling-work purpose; dependencies are acyclic; all 14 planned validation IDs reference A01. Selection documented above; no orphaned required artifact identified at design level. B12 is not the only producing link for any requirement.
+- Quality review outcome: Ready for owner review of this methodological refinement; no scope, target, architecture or ADR changed. One prior semantic ambiguity remains open (decision time vs commit time); block B06 until owner confirmation. Baseline assessment and live issues remain outstanding. Implementation/validation cannot be marked complete from this document.
+
 ## 9. Current handoff checkpoint
 
-- Project 01 — Gate 01 (Definition Ready) and Gate 02 (Design Ready) approved by the owner. All three ADRs remain Accepted. Scope, invariants, 20 requirements and architecture remain unchanged by this handoff revision.
+- Project 01 — Gate 01 (Definition Ready) and Gate 02 (Design Ready) approved by the owner. All three ADRs remain Accepted. Scope, invariants, 20 requirements and architecture remain unchanged by this protocol refinement. Prior owner approval of scope and design retained; documentary review does not imply additional execution or gate completion.
 - Current phase: pre-implementation handoff. Owner is default implementer. Original chat assistant/new mentor: planning/review only, no coding/configuration/tests/experiment execution. No external implementation agent has been assigned a task in the recorded history.
 - All eight focus capability baseline levels remain Unknown. Next authorized mentoring step: conduct short independent baseline assessment covering C01, C02, C03, C04, C05, C06, C15 and C18 using the common rubric; record owner's evidence (no answers in advance), then prepare B01 handoff after review.
 - Backlog: 12 seed items, none started or created in GitHub. Validation: 14 planned scenarios, all Not Executed. No application code, deployment, cloud resources, project repository publication, implementation evidence or measured metrics exist.

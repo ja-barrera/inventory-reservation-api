@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Project ID | 01 |
-| Framework | Engineering Portfolio Framework v1.2.0 |
+| Framework | Engineering Portfolio Framework v1.3.0 |
 | Repository | `inventory-reservation-api` |
-| Artifact version | 0.3.0 |
-| Status | Approved scope/targets — handoff clarification |
+| Artifact version | 0.4.0 |
+| Status | Approved scope/targets — artifact protocol alignment |
 
 ## 1. Context and objectives
 
