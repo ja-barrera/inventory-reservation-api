@@ -1,8 +1,8 @@
 # Inventory & Reservation API — Technical Design (A02)
 
-Framework: 1.3.0 | Project: 01 | Version: 0.4.0 | Status: Approved design — artifact protocol alignment
+Framework: 1.3.1 | Project: 01 | Version: 0.4.1 | Status: Approved design — methodology correction
 
-Specification: [A01](project-specification.md) v0.4.0. A01 scope and targets were approved by instruction to proceed; A02 was explicitly approved. The local-first and handoff policies are incorporated without changing the approved architecture or requirements. Read the [project handoff](../AGENTS.md) and common framework before proceeding. This document designs against all 20 requirements. Nothing below is a measured result.
+Specification: [A01](project-specification.md) v0.4.1. A01 scope and targets were approved by instruction to proceed; A02 was explicitly approved. The local-first and handoff policies are incorporated without changing the approved architecture or requirements. Read the [project handoff](../AGENTS.md) and common framework before proceeding. This document designs against all 20 requirements. Nothing below is a measured result.
 
 ## 1. Architecture
 
@@ -259,7 +259,7 @@ Explicitly review cost drivers (Fargate/ECR/RDS, ALB, networking, storage/backup
 | Per-instance throttling not global | Bound aggregate concurrency; document scaling effects; no Redis solely for quotas. | RNF-SEC-02 |
 | Reference budget targets unproven | Profile with load generator separated; fix bottlenecks or seek explicit target revision; never relax correctness. | RNF-SCA-01/02 |
 
-### Artifact selection (framework v1.3.0)
+### Artifact selection (framework v1.3.1)
 
 The table applies the common triggers to the **already approved scope**. Selection means required/planned, not implemented. A01/A02/three ADRs exist; all executable artifacts and measured evidence remain pending.
 
@@ -304,7 +304,7 @@ B01–B04 establish foundations; B05–B07 deliver vertical slices; B08–B10 ma
 
 | Item | Prerequisites | Competency references |
 |---|---|---|
-| B01 | Design approval, baseline review and explicit assignee | C01, C05, C06, C19, C21 |
+| B01 | Design approval, explicit assignee and task acceptance criteria | C01, C05, C06, C19, C21 |
 | B02 | B01 | C03, C04, C05, C18 |
 | B03 | B01, B02 | C02, C14 |
 | B04 | B02, B03 | C03, C04, C18 |
@@ -340,19 +340,19 @@ Initial A05 scenario mapping (all Not Executed; expected values authoritative in
 
 Record the actual version, local environment, commands, load, raw results and safe-stop thresholds in A05 before execution; abort on data corruption, host safety limit or runaway disk/queue growth. No live public targets or AWS calls. Report cloud-specific checks as unvalidated unless separately approved and executed.
 
-### Documentary cross-artifact review (v0.4.0)
+### Documentary cross-artifact review (v0.4.1)
 
-- Basis: A01/A02 v0.4.0; ADR-001/002/003 Accepted and unchanged; A03 seed B01–B12 and A05 seed VAL-FUN-01–VAL-OBS-02. Prior owner approvals cover A01 scope and design; this is process alignment, not new approval of results.
+- Basis: A01/A02 v0.4.1; ADR-001/002/003 Accepted and unchanged; A03 seed B01–B12 and A05 seed VAL-FUN-01–VAL-OBS-02. Prior owner approvals cover A01 scope and design; this is process alignment, not new approval of results.
 - Forward review: 8/8 RF and 12/12 RNF have design, producing task and planned validation links in the table above; all five attributes and eight focus competencies are mapped. Use the complete acceptance conditions in A01 for each linked scenario (including every numeric threshold/zero-violation condition), not the short labels in the table. No evidence is yet executed.
 - Reverse review: all 12 seed items have approved requirement, risk, focus or enabling-work purpose; dependencies are acyclic; all 14 planned validation IDs reference A01. Selection documented above; no orphaned required artifact identified at design level. B12 is not the only producing link for any requirement.
-- Quality review outcome: Ready for owner review of this methodological refinement; no scope, target, architecture or ADR changed. One prior semantic ambiguity remains open (decision time vs commit time); block B06 until owner confirmation. Baseline assessment and live issues remain outstanding. Implementation/validation cannot be marked complete from this document.
+- Quality review outcome: Aligned with the owner's removal of initial competency evaluation; no scope, target, architecture or ADR changed. One prior semantic ambiguity remains open (decision time vs commit time); block B06 until owner confirmation. Live issues remain outstanding; no initial competency assessment is required. Implementation/validation cannot be marked complete from this document.
 
 ## 9. Current handoff checkpoint
 
 - Project 01 — Gate 01 (Definition Ready) and Gate 02 (Design Ready) approved by the owner. All three ADRs remain Accepted. Scope, invariants, 20 requirements and architecture remain unchanged by this protocol refinement. Prior owner approval of scope and design retained; documentary review does not imply additional execution or gate completion.
 - Current phase: pre-implementation handoff. Owner is default implementer. Original chat assistant/new mentor: planning/review only, no coding/configuration/tests/experiment execution. No external implementation agent has been assigned a task in the recorded history.
-- All eight focus capability baseline levels remain Unknown. Next authorized mentoring step: conduct short independent baseline assessment covering C01, C02, C03, C04, C05, C06, C15 and C18 using the common rubric; record owner's evidence (no answers in advance), then prepare B01 handoff after review.
+- Next authorized mentoring step: prepare the B01 implementation handoff (issue, prerequisites, acceptance criteria and evidence expectations) for the human engineer. No initial evaluation of any personal competencies is part of the methodology. Do not commence implementation automatically.
 - Backlog: 12 seed items, none started or created in GitHub. Validation: 14 planned scenarios, all Not Executed. No application code, deployment, cloud resources, project repository publication, implementation evidence or measured metrics exist.
 - Pending artifacts: A03 live issues, A05 with actual evidence, A06 and A07. A07 becomes current checkpoint after the owner creates the living project README.
 - Clarification rule: §4 specifies the guarded transition uses the DB timestamp sampled after locks, and only committed effects count. A pre-deadline decision may commit afterwards. This preserves A02 interpretation; A01 could be read as requiring commit before expiry. Obtain explicit owner confirmation of the decision-time interpretation before B06; if the owner requires commit-time semantics, revise A01/A02/ADR as appropriate and reapprove before implementing that transition. Do not silently choose another semantics. Other gaps or failures follow the same change-control rule.
-- AWS migration is a plan only at closure. Real industry tools locally; no AWS emulation, cloud calls or provisioning. Continue with the baseline assessment; do not create code or run tests as a consequence of receiving these files.
+- AWS migration is a plan only at closure. Real industry tools locally; no AWS emulation, cloud calls or provisioning. Continue with preparation of the B01 handoff; do not create code or run tests as a consequence of receiving these files.
