@@ -1,0 +1,316 @@
+# Inventory & Reservation API — Technical Design (A02)
+
+Framework: 1.2.0 | Project: 01 | Version: 0.3.0 | Status: Approved design — handoff clarification
+
+Specification: [A01](project-specification.md) v0.3.0. A01 scope and targets were approved by instruction to proceed; A02 was explicitly approved. The local-first and handoff policies are incorporated without changing the approved architecture or requirements. Read the [project handoff](../AGENTS.md) and common framework before proceeding. This document designs against all 20 requirements. Nothing below is a measured result.
+
+## 1. Architecture
+
+A modular monolith, backed by one PostgreSQL primary, with a background expiry process built from the same codebase and container image. API instances are stateless with respect to business state. No broker, Redis, Kubernetes or microservices are necessary for this scope.
+
+```mermaid
+flowchart LR
+  U["Buyer / inventory operator"]
+  subgraph LAB["Isolated deployment — trust boundary"]
+    P["Reverse proxy / TLS / admission"]
+    A["FastAPI instances (1 or 2)"]
+    W["Expiry process"]
+    D[("PostgreSQL primary")]
+    B["Backup job"]
+    S[("Separate backup volume")]
+    T["OTel Collector"]
+    O["Prometheus / Loki / Tempo / Grafana"]
+    P --> A
+    A -->|SQL transactions| D
+    W -->|SQL transactions| D
+    B -->|consistent snapshot| D
+    B --> S
+    A -->|OTLP| T
+    W -->|OTLP| T
+    T --> O
+  end
+  U -->|HTTPS + bearer token| P
+```
+
+| Component | Responsibility |
+|---|---|
+| Proxy (Nginx) | TLS termination, request limits, bounded admission, routing to replicas. No automatic unsafe POST retries. |
+| API | Authentication, input validation, OpenAPI, role/owner checks and transactional use cases. |
+| Expiry process | Poll due reservations; execute guarded terminal transitions; prune expired idempotency records in small batches. |
+| PostgreSQL | Source of truth for inventory, reservations, identities and durable command results. |
+| Backup job | Consistent encrypted/restricted snapshots and restore verification. |
+| Telemetry stack | Logs, traces, metrics, dashboards and alerts, outside the reference application budget. |
+
+Code boundaries:
+
+```text
+src/inventory/
+  domain/           # inventory invariants, reservation state policy
+  application/      # use cases, authorization, repository/UoW ports
+  infrastructure/   # SQLAlchemy repositories, database, settings, auth, OTel
+  interfaces/http/  # FastAPI routers, validation, dependency wiring
+  interfaces/worker/# polling loop, shutdown, retry
+  bootstrap.py      # composition root
+```
+
+Dependencies point from adapters to application/domain; domain has no ORM or HTTP dependency. A transaction-scoped unit of work owns one AsyncSession per command; never share sessions across concurrent tasks. Application use cases orchestrate locks and effects through repository ports. SQL integration tests enforce actual persistence behavior rather than mocking concurrency.
+
+## 2. Technology choices
+
+| Choice | Rationale / trade-off |
+|---|---|
+| Python, FastAPI, Pydantic, Uvicorn | Async I/O for busy database-bound service, explicit validation and generated OpenAPI; no assumption that async increases database throughput. |
+| PostgreSQL, SQLAlchemy 2 async, asyncpg, Alembic | Durable transactions, row locks, constraints and query-plan analysis; adds connection-pool and migration management. |
+| READ COMMITTED + per-SKU row locking | Simpler explicit serialization of competing mutations than optimistic retries or distributed locks; hot SKU throughput is bounded. [ADR-001](adr/001-inventory-concurrency.md). |
+| PostgreSQL-backed idempotency | Business changes and response receipt share a transaction. No cache/DB dual write. [ADR-002](adr/002-atomic-idempotency.md). |
+| Deadline polling | Database remains scheduling authority; no broker or per-reservation timers. [ADR-003](adr/003-durable-expiry.md). |
+| Docker Compose, Nginx, Makefile, GitHub Actions | Reproducible local operation and CI; avoid cloud cost and orchestration overhead. |
+| Pytest, Testcontainers, k6, Ruff, mypy, coverage.py, Trivy, Gitleaks | Repeatable correctness, workload and quality/security evidence; pin tested dependencies and image versions at implementation. |
+| OpenTelemetry, Prometheus, Loki, Tempo, Grafana | Consistent signals reusable in later projects; internal-only endpoints. |
+
+No correctness-critical inventory cache: a stale availability value cannot authorize reservations. Establish index/query baselines first; compare a deliberately stale read cache in an isolated experiment and document why it is rejected for authoritative RF-02 reads (C15). Optimize with EXPLAIN (ANALYZE, BUFFERS) on synthetic data and measure before/after.
+
+## 3. Data and interfaces
+
+### Logical model
+
+```mermaid
+erDiagram
+  PRINCIPAL ||--o{ RESERVATION : owns
+  PRINCIPAL ||--o{ IDEMPOTENCY_RECORD : issues
+  INVENTORY ||--o{ RESERVATION : holds
+  PRINCIPAL {
+    uuid id PK
+    string role
+    bytes token_digest UK
+    bool active
+  }
+  INVENTORY {
+    string sku PK
+    bigint total_received
+    bigint available
+    bigint held
+    bigint confirmed
+  }
+  RESERVATION {
+    uuid id PK
+    string sku FK
+    uuid buyer_id FK
+    bigint quantity
+    string status
+    timestamptz created_at
+    timestamptz expires_at
+    timestamptz finalized_at
+  }
+  IDEMPOTENCY_RECORD {
+    uuid principal_id FK
+    string operation
+    string key
+    bytes request_digest
+    int response_status
+    jsonb response_body
+    timestamptz retained_from
+  }
+```
+
+- Inventory counters are bounded signed BIGINTs with nonnegative CHECKs and equality `total_received = available + held + confirmed` (use numeric arithmetic or a bounded total to avoid overflow). SKU canonical form: uppercase ASCII letters/digits/hyphen, 1–64 characters. Immutable keys and no delete/return API.
+- Reservation quantity > 0, timestamps in UTC, status constrained to PENDING/CONFIRMED/CANCELLED/EXPIRED, finalized_at null only for PENDING, expiry > creation. SKU and buyer immutable. Foreign keys disallow deleting referenced data. State-transition guards plus locks prohibit terminal-to-terminal changes. Confirmed and held counters must reconcile with sums of CONFIRMED and PENDING reservations respectively, including expired-but-not-yet-released holds. Cross-table invariants are verified in one consistent snapshot; not claimed as expressible by a row CHECK.
+- Idempotency unique primary key (principal_id, operation, key); response headers required for replay (e.g. Location) also retained. No committed incomplete receipt. Keep records at least 24h from commit using a conservative 25h TTL from DB finalization with transaction duration bounded well below 1h; daily size and cleanup budget measured. Retain reservation history for this project's datasets; no silent pruning. Secrets are never stored in receipts.
+- Indexes: reservation (sku, status), (buyer_id, id), partial (expires_at, id) WHERE status=PENDING; idempotency (retained_from), unique token digest. Add indexes only on measured need. Alembic forward migration per release; seeded data represents consistent ledger totals. Use separate migration credentials, never auto-migrate from every replica.
+
+### HTTP interface (contract outline)
+
+Prefix `/v1`; Pydantic/OpenAPI is authoritative once implemented. Buyer-specific owner predicates apply to query and mutation; absent and foreign reservations both return 404 to avoid existence disclosure.
+
+| Method and path | Caller | Success | RF |
+|---|---|---|---|
+| POST /inventory | Operator | 201, SKU and initial counters | RF-01 |
+| POST /inventory/{sku}/restocks | Operator | 200, updated inventory snapshot | RF-01 |
+| GET /inventory/{sku} | Authenticated | 200, committed counters | RF-02 |
+| POST /reservations | Buyer | 201, reservation + Location | RF-03 |
+| GET /reservations/{id} | Owner | 200, reservation snapshot | RF-07 |
+| POST /reservations/{id}/confirm | Owner | 200, committed terminal state | RF-04 |
+| POST /reservations/{id}/cancel | Owner | 200, committed terminal state | RF-05 |
+
+All POSTs require `Idempotency-Key` (1–128 ASCII chars). JSON bodies have strict integer quantities (SKU creation 0..1e9, restock/reserve 1..1e9), reject unknown fields, cap body at 16 KiB and inventory total at 1e15. GET returns the stored PENDING state even when its deadline has passed until the release commits; include expires_at so callers can distinguish an overdue hold. Reservation creation assigns server TTL (default 300 s; configurable 1–3,600 s).
+
+Errors use consistent structured fields (code, message, request_id), without SQL details: 400 missing/malformed key, 401 absent/invalid token, 403 role denied, 404 missing/not-owned, 409 insufficient stock, duplicate SKU, invalid transition or key/payload mismatch, 422 invalid body, 429 principal throttle, 503 transient/admission/DB failure. Retry-After for overload; replays preserve business status/body/Location; correlation headers reflect the current request. Auth is checked before replay. Auth/validation/throttling/transient errors do not create receipts.
+
+## 4. Critical flows and concurrency
+
+### Reserve stock
+
+```mermaid
+sequenceDiagram
+  participant C as Buyer
+  participant A as API
+  participant D as PostgreSQL
+  C->>A: POST reservation + key
+  A->>A: Authenticate, authorize, validate
+  A->>D: BEGIN; claim receipt key
+  alt Equivalent committed receipt exists
+    D-->>A: Stored status/body
+    A->>D: End transaction
+    A-->>C: Original outcome
+  else New key
+    A->>D: Lock SKU row FOR UPDATE
+    A->>D: Check stock; insert hold + update counters (if sufficient)
+    A->>D: Store success or business conflict receipt
+    A->>D: COMMIT
+    D-->>A: Commit acknowledged
+    A-->>C: 201 or 409
+  end
+```
+
+Use READ COMMITTED, explicit row lock per SKU and a short transaction. Lock ordering for HTTP mutations: idempotency receipt → inventory row → reservation row (if applicable). For confirm/cancel, read immutable SKU/owner first without a lock, then lock SKU and reservation and recheck owner/status. For expiry: SKU → reservation; never lock a reservation before its SKU. Restock locks the SKU; SKU creation uses unique key insertion. For row creation use INSERT ON CONFLICT DO NOTHING and handle the business conflict in the same transaction. Guard counters at database and app layers; no external requests while holding locks.
+
+### Confirm, cancel and expire
+
+After acquiring both locks, obtain one authoritative DB wall-clock timestamp (clock_timestamp(), not transaction-start now()). If PENDING and timestamp is strictly before expires_at, confirm moves held into confirmed or cancel moves held into available; write finalized_at using that decision time. At or after expiry, reject confirm/cancel with a stored conflict; only expiry processing releases stock. Terminal rows never mutate again. The guarded transition is the decision/linearization point if the transaction commits; if commit fails it never happened. A transition decided before expiry may commit just after expiry; an operation queued before expiry but deciding afterwards cannot confirm. This interpretation must be verified against A01.
+
+Expiry process reads small ordered due-date batches (e.g. 100 candidates, without acquiring reservation locks), then performs one short transaction per candidate with the same ordering and recheck. Use bounded concurrency (initially 4) across SKUs; never mark expiry complete outside the transaction. Sleep up to 250 ms when no due work; keep draining while backlog exists; use a bounded retry delay for transient errors and record failures. Multiple processes may pick the same candidate; the second observes terminal state/no-ops. Keep one expiry process initially; horizontal API growth does not require changing it.
+
+### Retry and failure semantics
+
+Claim receipt by INSERT ON CONFLICT DO NOTHING under a unique key; if another transaction commits, read its stored receipt in a subsequent statement, compare canonical digest (method/operation, canonical path parameters and validated body), return the original outcome or 409 mismatch. Claim and receipt finalization share the inventory transaction; rollback removes the claim. Store committed business conflicts as well as successes; to retry an insufficient-stock command after restock, use a new key. Upon ambiguous commit/network loss, return transient failure if possible, never assert success, retry the same key in a fresh transaction/session. No separate Redis lock or response cache. Cleanup deletes only eligible old receipts with bounded batches, preserving the 24h guarantee.
+
+## 5. Production design
+
+### Security (RNF-SEC-01/02)
+
+Assets: stock integrity, reservation ownership, stored credentials/digests, backups and availability. Public/client boundary terminates at proxy; DB/admin/telemetry ports stay on private networks. Seed pre-provisioned opaque random 256-bit tokens through a local secure provisioning command, store only SHA-256 digests and role/active flags in PostgreSQL; keep plaintext in ignored restricted fixture/secret files, never logs/env examples. This is a lab auth choice, not customer identity lifecycle or OAuth. Revoke by disabling a principal or rotating token. Parameterized SQL, strict schemas, request bounds and limited runtime DB privileges. Separate roles for app, worker (no principal writes), backup and migration. CI scans code/dependencies/images; fix critical/exploitable high issues before closure.
+
+| Threat | Control / validation |
+|---|---|
+| Cross-owner access or privilege escalation | Server-derived principal, role gates and owner predicates; cross-owner/role negative tests. |
+| Replay and altered requests | Scoped transactional receipts; equivalent/mismatch/restart tests. |
+| Injection, overflow and oversized payload | Parameterized SQL, bounds, strict schema and proxy size cap; invalid/fuzz cases. |
+| Credential/backup/telemetry leak | TLS for non-loopback access, local secret files, restricted backup storage, redaction and leak scans. |
+| Resource exhaustion | Proxy connection cap, bounded in-flight requests/DB pool, per-principal token bucket and rate limit; abuse and burst tests. |
+
+### Reliability and scalability (RNF-REL-01–04; RNF-SCA-01/02)
+
+Initial application budget including gateway/backup tooling: PostgreSQL 2 vCPU/4 GiB, API aggregate 1.25 vCPU/2.5 GiB, expiry 0.5 vCPU/1 GiB, proxy/backup aggregate 0.25 vCPU/0.5 GiB. Total 4 vCPU/8 GiB; enforce and measure; telemetry/load generation separately measured. Compare one vs two API replicas by dividing API CPU/RAM and aggregate pool/concurrency limits, keeping other budgets unchanged.
+
+| Control | Initial configuration (tune with evidence) |
+|---|---|
+| Connections | PostgreSQL max_connections 80; API aggregate pool 24 (no overflow), expiry 8, backup/admin reserve. |
+| Admission | API aggregate 128 in-flight; proxy max 512 concurrent upstream-facing requests, bounded pending connections; reject excess 503 rather than accumulating. Fairness: per-principal token bucket 20/s, burst 40 per instance, bounded key map; aggregate not globally exact (document as local protection). |
+| Time budgets | Pool acquire 250 ms; lock timeout 500 ms, statement timeout 1 s, transaction deadline 2 s, end-to-end server deadline 3 s, proxy timeout 4 s. Roll back on cancellable failures; resolve unknown commit with same key. |
+| Retries | No automatic proxy POST retry. Client retry only transient 429/503/network errors with same key, jittered capped backoff and absolute deadline; no retry on committed 409. Expiry retries use fresh transactions. |
+| Scaling | Start with one API and expiry process; load-balance two API replicas for comparison. Hot SKU row serializes writes regardless of replica count; quantify lock wait and throughput knee. |
+| Persistence | fsync and synchronous_commit on, durable PostgreSQL volume, no unlogged business tables. Single primary is a known availability bottleneck; no automatic failover claim. |
+
+The contention harness launches 10,000 logical operations at a barrier, with bounded network admission and retry rather than 10,000 DB sessions. Spread across the 1,000 seeded buyers (10 per buyer); configurable jitter 100 ms to 2 s and 120 s overall deadline. Record logical operations and physical attempts separately; success means 100 committed holds and 9,900 terminal insufficient-stock conflicts exactly. Normal overload rejection is not a successful outcome of the contention test unless the logical operation resolves within the target. Enforce a 1,000-overdue expiry drill and run mixed create/terminal races; use actual DB time and barriers rather than sleeps for critical boundary assertions.
+
+### Maintainability and observability (RNF-MAI-01/02; RNF-OBS-01/02)
+
+- Tests: pure domain state/quantity tests; real PostgreSQL fixtures and transaction-race tests; HTTP contract and auth tests; migration/replay/restore tests; k6 scenarios and a dedicated async contention harness. Use bounded seeded data, deterministic barriers, SHA and config for evidence. CI: Ruff, mypy, pytest coverage (>=85% branch domain/application), security scans, build, smoke and migration checks. Release/deploy locally only after checks. Pin dependency/image versions.
+- Structured JSON logs: timestamp, severity, service/version, bounded route/operation, status/error code, request_id, trace_id, duration. No tokens, request bodies or raw keys. Metrics histograms for latency/pool/lock/expiry lag, counters for outcome/conflict/replay/expiry/failures, gauges for in-flight, connections, backlog, oldest overdue age and worker heartbeat; route/status labels only, not IDs. Monitor node/container CPU, RSS, disk and DB saturation. Observe expiry release lag via finalized_at minus expires_at.
+- Instrument API→SQL spans via OpenTelemetry, propagate trace context, add expiry transaction spans, disable sensitive SQL parameter capture. Collector routes to Prometheus-compatible metrics, Loki logs and Tempo traces; Grafana dashboards and alerts. Validate sampled successful and failed traces with 100% tracing in dedicated diagnostic drills; measure bounded sampling/export queues under load. Telemetry outage must not block committed transactions.
+- Scrape/evaluate every 10s; alert when DB readiness/probe fails for 20s or overdue age >5s for 20s, including worker heartbeat loss >10s; verify delivery within A01's 60s of configured breach. Dashboard latency, rate, errors, saturation, conflicts and expiry backlog. Alert labels include subsystem, runbook and environment, not secrets.
+
+## 6. Infrastructure and operations
+
+Docker Compose defines gateway, API, expiry, PostgreSQL and periodic backup job; separate monitoring profile. Expose HTTPS to non-loopback clients; local test CA trusted by harness, no disabling verification. HTTP only on loopback if explicitly configured. Run services non-root where supported, restrict writable volumes and secrets, private DB network. One-shot migration/seed under dedicated role before API readiness. Health endpoints: /livez process-only; /readyz bounded DB probe and expected schema; metrics/admin internal only. Graceful stop: stop admission, finish or roll back bounded transactions, close pool and drain telemetry. Rollouts use backward-compatible schema changes first and verified image rollback; never blindly downgrade a destructive migration.
+
+Backup: scheduled consistent logical dumps every 2 min, timestamp at snapshot acquisition (or conservative start time), checksummed, atomically promote only complete dumps, retain recent copies on separate restricted storage outside DB volume, record completion/duration and alert on stale last-good recovery point. A backup must complete within the cadence or the design fails its target; measure impact during nominal load. Restore into isolated fresh PostgreSQL with roles/migrations checked; verify backup checksum, restore data, reconcile counts and run smoke tests within 5 min; compare snapshot/incident timestamps for <=5 min RPO. No PITR or multi-region claims. Physical data loss may lose acknowledged writes after snapshot; distinct from restart durability.
+
+**Runbook — DB outage:** observe readiness, errors and pool wait; identify DB/connection failure, stop unnecessary load, restore DB and verify migration/health, retry ambiguous commands with same keys, reconcile stock, confirm SLO. **Expiry backlog:** inspect heartbeat, oldest overdue and lock waits; restore worker/dependency, drain bounded batches, verify no late confirms and reconciliation. **Data loss:** isolate writes; restore verified snapshot separately; validate schema/invariants, report RPO/RTO and lost writes before switching traffic. **Overload:** inspect rate/latency/saturation, reduce offered load, check hot SKU lock and pool pressure; increase API replicas only within agreed budget and retest.
+
+### Local-first policy and initial AWS mapping
+
+The reference deployment and every load/fault/recovery test remain local. No real AWS endpoints or credentials in local/CI profiles; fail closed if configured for cloud use. Do not provision any AWS resource. The mapping below is a proposed **future target**, not deployed infrastructure or validated service parity. Finalize the actual migration sequence, data transfer, security, validation, budget, rollback and cleanup in A06 after local validation.
+
+| Local component | Candidate AWS target | Principal migration consideration |
+|---|---|---|
+| Docker Compose, API and expiry containers | Amazon ECS on Fargate; images in Amazon ECR | Preserve image, commands and domain behavior; task sizing, execution/task roles, service networking, health and worker lifecycle. |
+| Nginx | Application Load Balancer + AWS Certificate Manager | TLS, routing, timeouts and health; retain Nginx or app-level admission controls until equivalent controls are validated. |
+| PostgreSQL | Amazon RDS for PostgreSQL | Version/extensions, TLS, connection budget, private subnets/security groups, migrations and restore checks; single-primary limits persist. |
+| Local backup schedule + separate volume | RDS automated backups/snapshots; Amazon S3 for logical exports if needed | Verify recovery-point/restore timing and retention; use least privilege/encryption; avoid assuming local RPO/RTO transfers. |
+| Restricted local secrets and Docker network | AWS Secrets Manager, IAM, VPC and security groups | Keep app-level buyer/operator access rules; validate actual IAM and network boundaries separately. |
+| OTel, Prometheus, Loki, Tempo, Grafana | OTel collector on ECS; Amazon CloudWatch Logs/metrics/alarms and AWS X-Ray; managed Prometheus/Grafana if justified | Map signals and dashboards, check trace propagation, retention, cardinality, alert delivery and ingestion cost. |
+| Compose / CI pipeline | Terraform for AWS infrastructure; GitHub Actions with approved AWS identity federation | Keep Compose as default test deployment; separate AWS state, region and deployment workflow; require manual approval. |
+
+Explicitly review cost drivers (Fargate/ECR/RDS, ALB, networking, storage/backups, secrets, telemetry), limits and eligibility before any real deployment. No assumption of free tier or zero charge. Only separately approved minimal cloud smoke/compatibility checks; heavy performance and resilience tests remain local.
+
+## 7. Risks and decisions
+
+| Risk | Mitigation / accepted trade-off | Reference |
+|---|---|---|
+| One hot SKU serializes writes | Short transactions, bounded retry, query profiling; no linear scaling promise. | ADR-001 / RNF-REL-01 |
+| Receipt growth under 24h retention | Bounded cleanup, measure disk/index cost; no early eviction. | ADR-002 / RNF-REL-02 |
+| Expiry lag or clustered duplicate work | Indexed oldest-first polling, guarded transitions, lag alert, drain test. | ADR-003 / RNF-REL-03 |
+| Single DB and snapshot cadence | Fail closed, restore drill, document limits; if RPO/RTO misses, revisit physical/WAL backup. | RNF-REL-04 |
+| Clock skew or discontinuity | DB UTC authoritative; monitor clock synchronization; tests at boundary, avoid uncontrolled wall-clock shifts. Lab assumes synchronized DB host. | RF-04–06 |
+| Per-instance throttling not global | Bound aggregate concurrency; document scaling effects; no Redis solely for quotas. | RNF-SEC-02 |
+| Reference budget targets unproven | Profile with load generator separated; fix bottlenecks or seek explicit target revision; never relax correctness. | RNF-SCA-01/02 |
+
+## 8. Initial implementation backlog and validation plan
+
+This section is the seed for A03 (GitHub Issues), not a second permanent backlog. Move the items to the tracker when implementation starts. IDs below are temporary; use actual issue references later. The owner implements and runs tests by default; the mentor prepares plans and reviews owner-supplied results only. A separate implementation agent must receive explicit assignment.
+
+| Item | Priority | Deliverable / acceptance | Requirements |
+|---|---|---|---|
+| B01 | High | Repository, typed modules, Compose, migrations, seeds, CI smoke passing | RNF-MAI-01/02 |
+| B02 | High | Domain policy, constraints, schema and reconciliation tests | RF-01–06, RNF-REL-01 |
+| B03 | High | Tokens/roles/owner policy, error contract, negative tests | RF-07, RNF-SEC-01/02 |
+| B04 | High | Atomic receipt claim/replay and restart/lost-response tests | RF-08, RNF-REL-02 |
+| B05 | High | Create/restock/query SKU API; valid and conflict tests | RF-01/02 |
+| B06 | High | Reservation create/query/confirm/cancel, locked transitions and race tests | RF-03–05/07, RNF-REL-01 |
+| B07 | High | Expiry loop, cleanup, lag and interruption tests | RF-06/08, RNF-REL-03 |
+| B08 | High | Proxy limits, deadline/pool/shutdown and overload controls | RNF-SEC-02, RNF-SCA-02, RNF-REL-02 |
+| B09 | High | Traces, metrics, alerts, dashboard and runbooks | RNF-OBS-01/02 |
+| B10 | High | Scheduled backups and isolated restore script/drill | RNF-REL-04 |
+| B11 | High | Reproducible k6/async harness, query/caching and replica experiments | RNF-SCA-01/02, RNF-REL-01, C15 |
+| B12 | High | Complete regression, compatible schema migration and change exercise; A05, A06 including AWS migration plan, README | all RF/RNF |
+
+B01–B04 establish foundations; B05–B07 deliver vertical slices; B08–B10 may evolve alongside them; B11–B12 integrate and verify. Each issue must satisfy the framework Task DoD.
+
+| Item | Prerequisites | Competency references |
+|---|---|---|
+| B01 | Design approval, baseline review and explicit assignee | C01, C05, C06, C19, C21 |
+| B02 | B01 | C03, C04, C05, C18 |
+| B03 | B01, B02 | C02, C14 |
+| B04 | B02, B03 | C03, C04, C18 |
+| B05 | B02, B03, B04 | C01, C02, C03, C18 |
+| B06 | B05 | C01, C02, C03, C04, C05, C18 |
+| B07 | B06 | C04, C09, C18 |
+| B08 | B01; integrate with B05–B07 | C08, C09, C14 |
+| B09 | B01; integrate with B05–B08 | C26, C08, C09 |
+| B10 | B02; verify after B07 | C03, C09 |
+| B11 | B05–B10 | C04, C08, C15, C18, C26 |
+| B12 | B01–B11; actual evidence available | all project focus IDs |
+
+For each issue, use the referenced A01 criteria and scenario table below to define acceptance, and approved design/ADRs as constraints. B01 is not authorization to implement all later tasks. B12 closes only after the owner reviews evidence and required gates.
+
+Initial A05 scenario mapping (all Not Executed; expected values authoritative in A01):
+
+| Validation | Scenario | Requirement |
+|---|---|---|
+| VAL-FUN-01 | HTTP happy paths, invalid inputs, state/ownership and expiry behavior | RF-01–07 |
+| VAL-FUN-02 | Every POST replay, mismatch, 24h retention | RF-08 |
+| VAL-SEC-01 | Negative authentication/role/owner matrix | RNF-SEC-01 |
+| VAL-SEC-02 | Injection, input limits, scans, abusive client, TLS and redaction | RNF-SEC-02 |
+| VAL-REL-01 | Three 10k bursts; confirm/cancel/expiry races, reconcile snapshots | RNF-REL-01 |
+| VAL-REL-02 | Duplicate key, kill process pre/post commit, DB outage and recovery | RNF-REL-02 |
+| VAL-REL-03 | Nominal expiry timing; interruption and 1k overdue drain | RNF-REL-03 |
+| VAL-REL-04 | Scripted destructive-loss snapshot restore and timing | RNF-REL-04 |
+| VAL-SCA-01 | A01 nominal load; per-route percentiles and dropped load | RNF-SCA-01 |
+| VAL-SCA-02 | Ramp, spike, soak, equal-budget replica comparison | RNF-SCA-02 |
+| VAL-MAI-01 | CI checks, coverage and invariant test review | RNF-MAI-01 |
+| VAL-MAI-02 | Clean checkout, duration change and compatible migration | RNF-MAI-02 |
+| VAL-OBS-01 | Dashboard, trace/log correlation; redaction smoke | RNF-OBS-01 |
+| VAL-OBS-02 | DB outage and expiry backlog alert/diagnosis drills | RNF-OBS-02 |
+
+Record the actual version, local environment, commands, load, raw results and safe-stop thresholds in A05 before execution; abort on data corruption, host safety limit or runaway disk/queue growth. No live public targets or AWS calls. Report cloud-specific checks as unvalidated unless separately approved and executed.
+
+## 9. Current handoff checkpoint
+
+- Project 01 — Gate 01 (Definition Ready) and Gate 02 (Design Ready) approved by the owner. All three ADRs remain Accepted. Scope, invariants, 20 requirements and architecture remain unchanged by this handoff revision.
+- Current phase: pre-implementation handoff. Owner is default implementer. Original chat assistant/new mentor: planning/review only, no coding/configuration/tests/experiment execution. No external implementation agent has been assigned a task in the recorded history.
+- All eight focus capability baseline levels remain Unknown. Next authorized mentoring step: conduct short independent baseline assessment covering C01, C02, C03, C04, C05, C06, C15 and C18 using the common rubric; record owner's evidence (no answers in advance), then prepare B01 handoff after review.
+- Backlog: 12 seed items, none started or created in GitHub. Validation: 14 planned scenarios, all Not Executed. No application code, deployment, cloud resources, project repository publication, implementation evidence or measured metrics exist.
+- Pending artifacts: A03 live issues, A05 with actual evidence, A06 and A07. A07 becomes current checkpoint after the owner creates the living project README.
+- Clarification rule: §4 specifies the guarded transition uses the DB timestamp sampled after locks, and only committed effects count. A pre-deadline decision may commit afterwards. This preserves A02 interpretation; A01 could be read as requiring commit before expiry. Obtain explicit owner confirmation of the decision-time interpretation before B06; if the owner requires commit-time semantics, revise A01/A02/ADR as appropriate and reapprove before implementing that transition. Do not silently choose another semantics. Other gaps or failures follow the same change-control rule.
+- AWS migration is a plan only at closure. Real industry tools locally; no AWS emulation, cloud calls or provisioning. Continue with the baseline assessment; do not create code or run tests as a consequence of receiving these files.
