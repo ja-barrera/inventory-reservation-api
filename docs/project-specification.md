@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Project ID | 01 |
-| Framework | Engineering Portfolio Framework v1.3.1 |
+| Framework | Engineering Portfolio Framework v1.3.2 |
 | Repository | `inventory-reservation-api` |
-| Artifact version | 0.4.1 |
-| Status | Approved scope/targets — artifact protocol alignment |
+| Artifact version | 0.4.2 |
+| Status | Approved scope/targets — editorial revision |
 
 ## 1. Context and objectives
 
@@ -14,7 +14,7 @@ An online retailer has limited stock and must hold units temporarily while custo
 
 Build a small REST backend that manages stock for individual SKUs and supports temporary reservations, confirmation, cancellation and automatic expiry. The central engineering challenge is to preserve inventory invariants under concurrent access and failures while maintaining predictable performance and operational visibility.
 
-The project establishes the reusable production-engineering baseline for the portfolio. The human owner implements and executes validation by default. The mentor does not participate in implementation. Any separate coding-agent implementation requires explicit project/task assignment under the common handoff contract; human learning evidence remains independent. Business correctness takes precedence over throughput: when capacity is exhausted or persistence is unavailable, reject or defer work safely rather than return false success.
+The project establishes the reusable production-engineering baseline for the portfolio. Implementation and validation roles follow the [project handoff](../AGENTS.md). Business correctness takes precedence over throughput: when capacity is exhausted or persistence is unavailable, reject or defer work safely rather than return false success.
 
 ## 2. Target capabilities
 
@@ -39,7 +39,7 @@ Reinforce C08 (performance), C09 (resilience), C14 (security), C19 (containers),
 
 **Out of scope:** frontend, checkout/payment processing, orders/shipping, multi-warehouse allocation, multi-SKU reservations, stock transfers, returns, user registration, multi-tenancy, external commerce integrations, microservices, Kubernetes, AI features and mandatory cloud deployment.
 
-**Constraints:** Python is the primary language; relational persistence is required for the learning goal. FastAPI and PostgreSQL are the proposed baseline; specific libraries, transaction strategy, process topology and expiry scheduling are decisions for A02. Use synthetic data and an isolated, reproducible local/containerized environment. No real AWS calls or provisioning are permitted during local development or CI, including load/fault tests. AWS migration planning is mandatory at closure; execution is out of scope unless separately approved. Data is non-sensitive; credentials still require protection. Run load/fault tests only in the authorized environment, with bounded client concurrency, time limits and resource budgets.
+**Constraints:** Python is the primary language; relational persistence is required for the learning goal. FastAPI and PostgreSQL were the proposed baseline; [A02](technical-design.md) records the approved technology choices, transaction strategy, process topology and expiry scheduling. Use synthetic data and an isolated, reproducible local/containerized environment. No real AWS calls or provisioning are permitted during local development or CI, including load/fault tests. AWS migration planning is mandatory at closure; execution is out of scope unless separately approved. Data is non-sensitive; credentials still require protection. Run load/fault tests only in the authorized environment, with bounded client concurrency, time limits and resource budgets.
 
 ### Domain rules (authoritative business invariants)
 
@@ -67,7 +67,7 @@ Errors distinguish invalid input, unauthenticated/forbidden access, not found, b
 
 ## 5. Non-functional requirements
 
-All thresholds below are **proposed acceptance targets**, not observed performance. Assess them against the declared resource envelope. Changes require justification in A01 and revalidation; correctness and access-control invariants cannot be relaxed to improve benchmark results.
+All thresholds below are **approved acceptance targets**, not observed performance. Assess them against the declared resource envelope. Changes require explicit owner approval, documented justification in A01 and revalidation; correctness and access-control invariants cannot be relaxed to improve benchmark results.
 
 ### Workload and environment
 
@@ -100,7 +100,7 @@ No annual availability guarantee is claimed. All latency, failure, recovery and 
 
 1. RF-01–RF-08 and every mandatory RNF pass with reproducible evidence tied to a specific version; no overselling, unauthorized access, duplicate effects or unresolved critical/exploitable high-severity security defects.
 2. A02 documents design trade-offs, specifically the concurrency strategy, expiry semantics, idempotency and capacity limits. A05 records real outcomes (including failed runs and remediation), not hypothetical results.
-3. A06 documents practical evidence and independent explanations for the eight focus capabilities; portfolio levels updated only when supported by evidence. The repository meets the framework's Project Definition of Done and all quality gates, including an AWS migration plan in A06 linked from A07.
+3. A06 documents practical evidence and independent explanations for the eight focus capabilities; portfolio learning outcomes updated only when supported by project evidence. The repository meets the framework's Project Definition of Done and all quality gates, including an AWS migration plan in A06 linked from A07.
 4. Limitations are explicit: simulated online retail, single inventory location, no payment/checkout and no claims of production SLA or universal scalability.
 
-**Definition gate:** Definition Ready — scope and targets approved by instruction to proceed; subsequent local-first and handoff policy revisions add process constraints without changing the approved 20 functional/non-functional requirements.
+**Definition gate:** Definition Ready — scope and targets approved by instruction to proceed; subsequent local-first, handoff and editorial revisions preserve all 20 approved functional/non-functional requirements.

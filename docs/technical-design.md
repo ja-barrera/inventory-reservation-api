@@ -1,8 +1,8 @@
 # Inventory & Reservation API — Technical Design (A02)
 
-Framework: 1.3.1 | Project: 01 | Version: 0.4.1 | Status: Approved design — methodology correction
+Framework: 1.3.2 | Project: 01 | Version: 0.4.2 | Status: Approved design — editorial revision
 
-Specification: [A01](project-specification.md) v0.4.1. A01 scope and targets were approved by instruction to proceed; A02 was explicitly approved. The local-first and handoff policies are incorporated without changing the approved architecture or requirements. Read the [project handoff](../AGENTS.md) and common framework before proceeding. This document designs against all 20 requirements. Nothing below is a measured result.
+Specification: [A01](project-specification.md) v0.4.2. A01 scope and targets were approved by instruction to proceed; A02 was explicitly approved. The local-first and handoff policies are incorporated without changing the approved architecture or requirements. Read the [project handoff](../AGENTS.md) and common framework before proceeding. This document designs against all 20 requirements. Nothing below is a measured result.
 
 ## 1. Architecture
 
@@ -49,7 +49,7 @@ src/inventory/
   application/      # use cases, authorization, repository/UoW ports
   infrastructure/   # SQLAlchemy repositories, database, settings, auth, OTel
   interfaces/http/  # FastAPI routers, validation, dependency wiring
-  interfaces/worker/# polling loop, shutdown, retry
+  interfaces/worker/ # polling loop, shutdown, retry
   bootstrap.py      # composition root
 ```
 
@@ -109,6 +109,7 @@ erDiagram
     bytes request_digest
     int response_status
     jsonb response_body
+    map response_headers
     timestamptz retained_from
   }
 ```
@@ -120,7 +121,7 @@ erDiagram
 
 ### HTTP interface (contract outline)
 
-Prefix `/v1`; Pydantic/OpenAPI is authoritative once implemented. Buyer-specific owner predicates apply to query and mutation; absent and foreign reservations both return 404 to avoid existence disclosure.
+Prefix `/v1`. The versioned Pydantic/OpenAPI contract is authoritative for implementation details once implemented; it must conform to A01, A02 and accepted ADRs. Buyer-specific owner predicates apply to query and mutation; absent and foreign reservations both return 404 to avoid existence disclosure.
 
 | Method and path | Caller | Success | RF |
 |---|---|---|---|
@@ -219,7 +220,7 @@ The contention harness launches 10,000 logical operations at a barrier, with bou
 ### Maintainability and observability (RNF-MAI-01/02; RNF-OBS-01/02)
 
 - Tests: pure domain state/quantity tests; real PostgreSQL fixtures and transaction-race tests; HTTP contract and auth tests; migration/replay/restore tests; k6 scenarios and a dedicated async contention harness. Use bounded seeded data, deterministic barriers, SHA and config for evidence. CI: Ruff, mypy, pytest coverage (>=85% branch domain/application), security scans, build, smoke and migration checks. Release/deploy locally only after checks. Pin dependency/image versions.
-- Structured JSON logs: timestamp, severity, service/version, bounded route/operation, status/error code, request_id, trace_id, duration. No tokens, request bodies or raw keys. Metrics histograms for latency/pool/lock/expiry lag, counters for outcome/conflict/replay/expiry/failures, gauges for in-flight, connections, backlog, oldest overdue age and worker heartbeat; route/status labels only, not IDs. Monitor node/container CPU, RSS, disk and DB saturation. Observe expiry release lag via finalized_at minus expires_at.
+- Structured JSON logs: timestamp, severity, service/version, bounded route/operation, status/error code, request_id, trace_id, duration. No tokens, request bodies or raw keys. Metrics histograms for latency/pool/lock/expiry lag, counters for outcome/conflict/replay/expiry/failures, gauges for in-flight, connections, backlog, oldest overdue age and worker heartbeat; route/status labels only, not IDs. Monitor node/container CPU, RSS, disk and DB saturation. Use finalized_at minus expires_at as a decision-time diagnostic; validate RNF-REL-03 against committed release visibility, not the pre-commit timestamp alone.
 - Instrument API→SQL spans via OpenTelemetry, propagate trace context, add expiry transaction spans, disable sensitive SQL parameter capture. Collector routes to Prometheus-compatible metrics, Loki logs and Tempo traces; Grafana dashboards and alerts. Validate sampled successful and failed traces with 100% tracing in dedicated diagnostic drills; measure bounded sampling/export queues under load. Telemetry outage must not block committed transactions.
 - Scrape/evaluate every 10s; alert when DB readiness/probe fails for 20s or overdue age >5s for 20s, including worker heartbeat loss >10s; verify delivery within A01's 60s of configured breach. Dashboard latency, rate, errors, saturation, conflicts and expiry backlog. Alert labels include subsystem, runbook and environment, not secrets.
 
@@ -259,31 +260,31 @@ Explicitly review cost drivers (Fargate/ECR/RDS, ALB, networking, storage/backup
 | Per-instance throttling not global | Bound aggregate concurrency; document scaling effects; no Redis solely for quotas. | RNF-SEC-02 |
 | Reference budget targets unproven | Profile with load generator separated; fix bottlenecks or seek explicit target revision; never relax correctness. | RNF-SCA-01/02 |
 
-### Artifact selection (framework v1.3.1)
+### Artifact selection (framework v1.3.2)
 
 The table applies the common triggers to the **already approved scope**. Selection means required/planned, not implemented. A01/A02/three ADRs exist; all executable artifacts and measured evidence remain pending.
 
 | Artifact / trigger | Status | Rationale / requirements | Location or planned task |
 |---|---|---|---|
-| A01, A02, A03, A05, A06, A07 | Selected | Common artifacts; 20 requirements, five attributes and closure plan | A01/A02 exist, A03 seeded; B12 completes A05/A06/A07 with actual evidence |
+| A01, A02, A03, A05, A06, A07 | Selected | Common artifacts; 20 requirements, five attributes and closure plan | A01/A02 exist; A03/A05 seeded here, transfer to tracker/A05 before applicable execution; maintain A07 during implementation; B12 completes A05/A06/A07 with actual evidence |
 | Container overview; context/component/deployment detail | Selected (embedded) | Single modular service + worker, proxy/DB/telemetry/backup; boundaries and topology | A02 §§1, 6; external actor and module responsibilities included, no separate diagrams needed |
 | HTTP interface / OpenAPI | Selected | RF-01–05, RF-07/08; auth and error contracts | A02 §3; generated OpenAPI and contract checks B03/B05/B06 |
 | Asynchronous event/message or external tool contract | Not Applicable | Internal DB polling has no broker/pub-sub or external tool API; RF-06 is worker state, not published events | A02 §§1, 4; no broker or AsyncAPI |
-| Relational data model, migrations, backup/restore | Selected | RF-01–08, RNF-REL-01/04, RNF-MAI-02 | ER diagram §3; Alembic/seed B01/B02/B12; backup B10 |
+| Relational data model, migrations, backup/restore | Selected | RF-01–08, RNF-REL-01/04, RNF-MAI-02 | ER diagram §3; Migration/seed foundation B01, domain schema/fixtures B02, compatible migration B12; backup B10 |
 | Reservation state and critical transaction flows | Selected | RF-03–06/08, RNF-REL-01/02/03; guard, lock, receipt and failure semantics | A02 §4 (state and reserve sequence, other flows in prose); B04/B06/B07 |
 | ADRs for material decisions | Selected | Lock ordering/concurrency, atomic receipts and durable expiry | Three existing accepted ADRs; no new architectural decision |
 | Threat model/trust boundaries | Selected (embedded) | RNF-SEC-01/02; private DB, TLS, owner and role checks | A02 §§1, 5; security tests B03/B08; no separate threat report |
 | Local deployment/config, CI, limits and rollback | Selected | RNF-MAI-01/02, RNF-SCA-01/02, RNF-SEC-02 | A02 §§5–6; Compose/Nginx, CI/Makefile B01/B08, release/migration checks B12; separate AWS provisioning/IaC execution N/A, closure migration plan remains mandatory |
 | Operational runbooks | Selected (embedded) | RNF-REL-02/03/04, RNF-OBS-02; DB outage, expiry backlog, data loss, overload | A02 §6; B09/B10/B11 update and validate |
 | LLM/ML/RAG artifacts and agent/tool contracts | Not Applicable | A01 excludes AI; no model, prompt, retrieval or agent execution in scope | No AI evaluation dataset or tool contracts |
-| Automated tests, production load/fault tests and security scans | Selected | All RF/RNF, real PostgreSQL; test cases/coverage and safe stop conditions | B02–B11; k6/async harness and actual evidence B11/B12 |
+| Automated tests, production load/fault tests and security scans | Selected | All RF/RNF, real PostgreSQL; test cases/coverage and safe stop conditions | B01 CI/scans, B02–B11 tests; k6/async harness B11, evidence consolidated B12 |
 | Instrumentation, dashboards/alerts and validation evidence | Selected | RNF-OBS-01/02 and all quality requirements | B09; A05 scenario mapping below; raw evidence, no fabricated measurements |
 
 The only open behavior clarification is the pre-deadline decision vs post-deadline commit rule (§9); obtain owner confirmation before B06. No new requirements or ADRs are introduced.
 
 ## 8. Initial implementation backlog and validation plan
 
-This section is the seed for A03 (GitHub Issues), not a second permanent backlog. Move the items to the tracker when implementation starts. IDs below are temporary; use actual issue references later. The owner implements and runs tests by default; the mentor prepares plans and reviews owner-supplied results only. A separate implementation agent must receive explicit assignment.
+This section is the seed for A03 (GitHub Issues), not a second permanent backlog. Move the items to the tracker when implementation starts. Preserve the seed IDs as stable cross-references; record their corresponding actual GitHub issue numbers. After transfer, A03 is authoritative for task status and acceptance details within approved A01/A02. The owner implements and runs tests by default; the mentor prepares plans and reviews owner-supplied results only. A separate implementation agent must receive explicit assignment.
 
 | Item | Priority | Deliverable / acceptance | Requirements |
 |---|---|---|---|
@@ -298,9 +299,9 @@ This section is the seed for A03 (GitHub Issues), not a second permanent backlog
 | B09 | High | Traces, metrics, alerts, dashboard and runbooks | RNF-OBS-01/02 |
 | B10 | High | Scheduled backups and isolated restore script/drill | RNF-REL-04 |
 | B11 | High | Reproducible k6/async harness, query/caching and replica experiments | RNF-SCA-01/02, RNF-REL-01, C15 |
-| B12 | High | Complete regression, compatible schema migration and change exercise; A05, A06 including AWS migration plan, README | all RF/RNF |
+| B12 | High | Complete regression, compatible schema migration and change exercise; finalize A05, A06 including AWS migration plan, and living README | all RF/RNF |
 
-B01–B04 establish foundations; B05–B07 deliver vertical slices; B08–B10 may evolve alongside them; B11–B12 integrate and verify. Each issue must satisfy the framework Task DoD.
+B01–B04 establish foundations (B01 establishes migration/seed tooling; B02 defines and tests the domain schema and constraints); B05–B07 deliver vertical slices; B08–B10 may evolve alongside them; B11–B12 integrate and verify. Each issue must satisfy the framework Task DoD.
 
 | Item | Prerequisites | Competency references |
 |---|---|---|
@@ -317,7 +318,7 @@ B01–B04 establish foundations; B05–B07 deliver vertical slices; B08–B10 ma
 | B11 | B05–B10 | C04, C08, C15, C18, C26 |
 | B12 | B01–B11; actual evidence available | all project focus IDs |
 
-For each issue, use the referenced A01 criteria and scenario table below to define acceptance, and approved design/ADRs as constraints. B01 is not authorization to implement all later tasks. B12 closes only after the owner reviews evidence and required gates.
+For each issue, use the referenced A01 criteria and scenario table below to define acceptance, and approved design/ADRs as constraints. B01 is not authorization to implement all later tasks. B12 closes only after the owner reviews evidence and the required gates; publication follows Gate 05 approval.
 
 Initial A05 scenario mapping (all Not Executed; expected values authoritative in A01):
 
@@ -338,21 +339,21 @@ Initial A05 scenario mapping (all Not Executed; expected values authoritative in
 | VAL-OBS-01 | Dashboard, trace/log correlation; redaction smoke | RNF-OBS-01 | §5 | B09 |
 | VAL-OBS-02 | DB outage and expiry backlog alert/diagnosis drills | RNF-OBS-02 | §§5–6 | B09 |
 
-Record the actual version, local environment, commands, load, raw results and safe-stop thresholds in A05 before execution; abort on data corruption, host safety limit or runaway disk/queue growth. No live public targets or AWS calls. Report cloud-specific checks as unvalidated unless separately approved and executed.
+Before execution, record the planned version, environment, commands, load and safe-stop thresholds in A05; after execution, record actual conditions, observations and raw result references. Abort on data corruption, host safety limit or runaway disk/queue growth. No live public targets or AWS calls. Report cloud-specific checks as unvalidated unless separately approved and executed.
 
-### Documentary cross-artifact review (v0.4.1)
+### Documentary cross-artifact review (v0.4.2)
 
-- Basis: A01/A02 v0.4.1; ADR-001/002/003 Accepted and unchanged; A03 seed B01–B12 and A05 seed VAL-FUN-01–VAL-OBS-02. Prior owner approvals cover A01 scope and design; this is process alignment, not new approval of results.
-- Forward review: 8/8 RF and 12/12 RNF have design, producing task and planned validation links in the table above; all five attributes and eight focus competencies are mapped. Use the complete acceptance conditions in A01 for each linked scenario (including every numeric threshold/zero-violation condition), not the short labels in the table. No evidence is yet executed.
+- Basis: A01/A02 v0.4.2; ADR-001/002/003 Accepted and unchanged; A03 seed B01–B12 and A05 seed VAL-FUN-01–VAL-OBS-02. Prior owner approvals cover A01 scope and design; this is process alignment, not new approval of results.
+- Forward review: 8/8 RF and 12/12 RNF have design, producing task and planned validation links in the table above; all five attributes and eight focus competencies are mapped. Use the complete acceptance conditions in A01 for each linked scenario (including every numeric threshold/zero-violation condition), not the short labels in the table. No validation scenarios have been executed; no results exist.
 - Reverse review: all 12 seed items have approved requirement, risk, focus or enabling-work purpose; dependencies are acyclic; all 14 planned validation IDs reference A01. Selection documented above; no orphaned required artifact identified at design level. B12 is not the only producing link for any requirement.
-- Quality review outcome: Aligned with the owner's removal of initial competency evaluation; no scope, target, architecture or ADR changed. One prior semantic ambiguity remains open (decision time vs commit time); block B06 until owner confirmation. Live issues remain outstanding; no initial competency assessment is required. Implementation/validation cannot be marked complete from this document.
+- Quality review outcome: Editorially aligned with the framework; no scope, target, architecture or ADR changed. One prior semantic ambiguity remains open (decision time vs commit time); block B06 until owner confirmation. Live issues remain outstanding; no initial competency assessment is required. Implementation/validation cannot be marked complete from this document.
 
 ## 9. Current handoff checkpoint
 
-- Project 01 — Gate 01 (Definition Ready) and Gate 02 (Design Ready) approved by the owner. All three ADRs remain Accepted. Scope, invariants, 20 requirements and architecture remain unchanged by this protocol refinement. Prior owner approval of scope and design retained; documentary review does not imply additional execution or gate completion.
+- Project 01 — Gate 01 (Definition Ready) and Gate 02 (Design Ready) approved by the owner. All three ADRs remain Accepted. Scope, invariants, 20 requirements and architecture remain unchanged by this editorial revision. Prior owner approval of scope and design retained; documentary review does not imply additional execution or gate completion.
 - Current phase: pre-implementation handoff. Owner is default implementer. Original chat assistant/new mentor: planning/review only, no coding/configuration/tests/experiment execution. No external implementation agent has been assigned a task in the recorded history.
 - Next authorized mentoring step: prepare the B01 implementation handoff (issue, prerequisites, acceptance criteria and evidence expectations) for the human engineer. No initial evaluation of any personal competencies is part of the methodology. Do not commence implementation automatically.
 - Backlog: 12 seed items, none started or created in GitHub. Validation: 14 planned scenarios, all Not Executed. No application code, deployment, cloud resources, project repository publication, implementation evidence or measured metrics exist.
-- Pending artifacts: A03 live issues, A05 with actual evidence, A06 and A07. A07 becomes current checkpoint after the owner creates the living project README.
+- Pending artifacts: A03 live issues, A05 detailed plan and eventual actual evidence, A06 and A07. Once the living project README exists, it supersedes this checkpoint for current status.
 - Clarification rule: §4 specifies the guarded transition uses the DB timestamp sampled after locks, and only committed effects count. A pre-deadline decision may commit afterwards. This preserves A02 interpretation; A01 could be read as requiring commit before expiry. Obtain explicit owner confirmation of the decision-time interpretation before B06; if the owner requires commit-time semantics, revise A01/A02/ADR as appropriate and reapprove before implementing that transition. Do not silently choose another semantics. Other gaps or failures follow the same change-control rule.
-- AWS migration is a plan only at closure. Real industry tools locally; no AWS emulation, cloud calls or provisioning. Continue with preparation of the B01 handoff; do not create code or run tests as a consequence of receiving these files.
+- AWS migration is a plan only at closure. Real industry tools locally; no AWS emulation, cloud calls or provisioning. Do not create code or run tests solely as a consequence of receiving these files.
