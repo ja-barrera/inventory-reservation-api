@@ -1,12 +1,12 @@
 # Inventory & Reservation API — Technical Design (A02)
 
-Framework: 1.3.2 | Project: 01 | Version: 0.4.2 | Status: Approved design — editorial revision
+Framework: 1.3.2 | Project: 01 | Version: 0.4.3 | Status: Approved design — B01 handoff
 
 Specification: [A01](project-specification.md) v0.4.2. A01 scope and targets were approved by instruction to proceed; A02 was explicitly approved. The local-first and handoff policies are incorporated without changing the approved architecture or requirements. Read the [project handoff](../AGENTS.md) and common framework before proceeding. This document designs against all 20 requirements. Nothing below is a measured result.
 
 ## 1. Architecture
 
-A modular monolith, backed by one PostgreSQL primary, with a background expiry process built from the same codebase and container image. API instances are stateless with respect to business state. No broker, Redis, Kubernetes or microservices are necessary for this scope.
+A layered monolithic application within one inventory/reservation business context, backed by one PostgreSQL primary, with a background expiry process built from the same codebase and container image. The code boundaries below use hexagonal principles; no additional business modules are required. API instances are stateless with respect to business state. No broker, Redis, Kubernetes or microservices are necessary for this scope.
 
 ```mermaid
 flowchart LR
@@ -350,10 +350,10 @@ Before execution, record the planned version, environment, commands, load and sa
 
 ## 9. Current handoff checkpoint
 
-- Project 01 — Gate 01 (Definition Ready) and Gate 02 (Design Ready) approved by the owner. All three ADRs remain Accepted. Scope, invariants, 20 requirements and architecture remain unchanged by this editorial revision. Prior owner approval of scope and design retained; documentary review does not imply additional execution or gate completion.
+- Project 01 — Gate 01 (Definition Ready) and Gate 02 (Design Ready) approved by the owner. All three ADRs remain Accepted. Scope, invariants, 20 requirements and architecture remain unchanged; v0.4.3 clarifies the architecture terminology and records the B01 handoff. Prior owner approval of scope and design retained; documentary review does not imply additional execution or gate completion.
 - Current phase: pre-implementation handoff. Owner is default implementer. Original chat assistant/new mentor: planning/review only, no coding/configuration/tests/experiment execution. No external implementation agent has been assigned a task in the recorded history.
-- Next authorized mentoring step: prepare the B01 implementation handoff (issue, prerequisites, acceptance criteria and evidence expectations) for the human engineer. No initial evaluation of any personal competencies is part of the methodology. Do not commence implementation automatically.
-- Backlog: 12 seed items, none started or created in GitHub. Validation: 14 planned scenarios, all Not Executed. No application code, deployment, cloud resources, project repository publication, implementation evidence or measured metrics exist.
-- Pending artifacts: A03 live issues, A05 detailed plan and eventual actual evidence, A06 and A07. Once the living project README exists, it supersedes this checkpoint for current status.
+- B01 handoff prepared: [B01 issue draft](../backlog/B01-establish-project-foundation.md) (A03 transfer copy, not a permanent backlog). The human owner reviews/accepts the task, creates or identifies the repository, transfers the issue to GitHub and implements it. The mentor waits for owner-supplied evidence to review B01 against its acceptance criteria and Task DoD. No initial competency evaluation or automatic agent implementation.
+- Backlog: 12 seed items; B01 detailed draft prepared, no live GitHub issue or task execution verified. Validation: 14 planned scenarios, all Not Executed. No application code, deployment, cloud resources, project repository publication, implementation evidence or measured metrics exist.
+- Pending artifacts: A03 live issues (transfer B01 first), A05 detailed plan and eventual actual evidence, A06 and A07. Once the living project README exists, it supersedes this checkpoint for current status.
 - Clarification rule: §4 specifies the guarded transition uses the DB timestamp sampled after locks, and only committed effects count. A pre-deadline decision may commit afterwards. This preserves A02 interpretation; A01 could be read as requiring commit before expiry. Obtain explicit owner confirmation of the decision-time interpretation before B06; if the owner requires commit-time semantics, revise A01/A02/ADR as appropriate and reapprove before implementing that transition. Do not silently choose another semantics. Other gaps or failures follow the same change-control rule.
 - AWS migration is a plan only at closure. Real industry tools locally; no AWS emulation, cloud calls or provisioning. Do not create code or run tests solely as a consequence of receiving these files.
