@@ -109,3 +109,12 @@ as postgres. No vulnerability exclusions or threshold changes.
 - `bash bin/scan source` passed (7 commits and directory clean in Gitleaks,
   zero HIGH/CRITICAL in uv.lock). Persistent project renamed after smoke
   to avoid old volumes. Bash syntax, Compose config and git diff checks passed.
+
+### CI evidence
+
+Codex verified [GitHub Actions run 52630629347](https://github.com/ja-barrera/inventory-reservation-api/actions/runs/52630629347)
+via the GitHub API. Push to temp/b01-foundation at
+`8fa1f2020a3bab57e5cfb6af169af8416106c726`. Foundation passed checkout,
+`bash bin/scan source`, `PROFILE=ci bash bin/local smoke` and
+`bash bin/scan images`. This verifies the temporary stack on a clean runner.
+Persistent stack operation and integration into main were not part of this run.

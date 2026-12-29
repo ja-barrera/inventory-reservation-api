@@ -5,7 +5,7 @@ the local service, migration path and health probes.
 
 ## Current checkpoint
 
-A07 v0.1.2 · Framework v1.3.2 · owner approved Gates 01 and 02.
+A07 v0.1.3 · Framework v1.3.2 · owner approved Gates 01 and 02.
 [A01 v0.4.2](docs/project-specification.md) and
 [A02 v0.4.3](docs/technical-design.md) govern the work. See A02 §§1, 5 and 8
 for architecture, resource limits and cross-artifact review. §9 is historical.
@@ -15,8 +15,9 @@ The owner authorized Codex as implementation agent for [B01](backlog/B01-establi
 only and authorized that local A03 issue. Codex ran local checks on Debian.
 B01 local smoke and both image scans passed after rebuilding on Alpine.
 The owner approved the changes for commit and push to temp/b01-foundation.
-Next verify the corrected revision from a clean checkout and review CI
-evidence before integration.
+[Foundation CI](https://github.com/ja-barrera/inventory-reservation-api/actions/runs/52630629347)
+passed on a fresh checkout of 8fa1f20. Integration into main and recording
+the integrated commit remain pending owner direction.
 No full A05 scenarios have run. No deployment or cloud validation.
 
 ## Local operation
