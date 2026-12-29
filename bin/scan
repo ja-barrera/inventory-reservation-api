@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+trivy=aquasec/trivy:0.69.3
+flags=(--exit-code 1 --severity HIGH,CRITICAL --scanners vuln)
+case "${1:-}" in
+    source)
+        docker run --rm --network none -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git --redact /repo
+        docker run --rm --network none -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 dir --redact /repo
+        docker run --rm -v "$PWD:/repo:ro" "$trivy" fs "${flags[@]}" --skip-dirs /repo/.venv /repo
+        ;;
+    images)
+        archive=$(mktemp -d)
+        trap 'rm -f "$archive/image.tar" && rmdir "$archive"' EXIT
+        for image in inventory-b01:0.1.0 inventory-b01-db:16.16; do
+            echo "Scanning $image"
+            docker image save -o "$archive/image.tar" "$image"
+            docker run --rm -v "$archive:/scan:ro" "$trivy" image "${flags[@]}" --input /scan/image.tar
+        done
+        ;;
+    *) exit 2 ;;
+esac
