@@ -1,0 +1,58 @@
+x-service: &service
+  image: inventory-b01:0.1.0
+  networks: [private]
+  environment:
+    PROFILE: ${PROFILE:-local}
+  secrets: [runtime]
+  cpus: 0.25
+  mem_limit: 512m
+
+services:
+  db:
+    image: postgres:16.11-bookworm
+    command: ["postgres", "-c", "max_connections=80"]
+    environment:
+      POSTGRES_DB: inventory
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin
+    secrets: [admin, runtime, migrator]
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01.sql:ro
+    networks: [private]
+    cpus: 2
+    mem_limit: 4g
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "inventory"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  api:
+    <<: *service
+    networks: [private, ingress]
+    build: .
+    cpus: 1.25
+    mem_limit: 2560m
+    ports: ["127.0.0.1:8000:8000"]
+  migrate:
+    <<: *service
+    profiles: [tools]
+    secrets: [migrator]
+    command: ["alembic", "upgrade", "head"]
+  tools:
+    <<: *service
+    profiles: [tools]
+    command: ["python", "-m", "inventory.seed"]
+
+networks:
+  ingress: {}
+  private:
+    internal: true
+volumes:
+  data:
+secrets:
+  admin:
+    file: ${SECRET_DIR:?run via bin/local}/admin
+  migrator:
+    file: ${SECRET_DIR:?run via bin/local}/migrator
+  runtime:
+    file: ${SECRET_DIR:?run via bin/local}/runtime
