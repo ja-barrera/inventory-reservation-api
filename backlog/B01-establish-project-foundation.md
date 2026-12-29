@@ -5,7 +5,7 @@
 
 **Priority:** High | **Status:** In progress
 
-**Assignee:** Codex (Implementation Agent) | **Docker operator and reviewer:** Owner
+**Assignee and local Docker operator:** Codex (Implementation Agent) | **Reviewer:** Owner
 
 ## Description
 
@@ -64,3 +64,48 @@ WSL owner check requested via `bash bin/local smoke`. Expect live 200,
 ready 503 on fresh DB, 200 after migration and repeated seed, 503 with DB stopped,
 and live 200 throughout API operation. Await owner evidence. Scans, CI,
 clean-checkout validation and review remain Not Executed.
+
+## Execution log — 2026-12-29
+
+Codex on Debian 13.8, Docker 29.10.2, Compose v5.8.1, 8 CPUs,
+33330446336 bytes RAM. Branch temp/b01-foundation, base 133b8c0.
+Local Debian execution supersedes the WSL request.
+
+- VAL-MAI-01/02 subset. `bash bin/local smoke` failed on the clean commit
+  because Ruff could not write /srv/.ruff_cache. Redirected Ruff, mypy
+  and pytest caches to /work in the working tree without elevating the user.
+  Retry passed with PostgreSQL 16.11. Ruff passed, mypy checked 9 files,
+  1 pre-migration test passed, migration and two seed runs succeeded,
+  6 tests passed after migration. Readiness returned 503, 200, 503
+  before migration, after migration and during DB outage respectively.
+  Liveness returned 200 before migration and during outage. Temporary
+  Compose teardown exited successfully. Reported pytest coverage was 43%
+  for measured foundation code only, excluding external HTTP checks.
+- VAL-SEC-02 subset. `bash bin/scan source` passed. Gitleaks reported
+  no leaks in 7 commits or directory scan. Trivy found zero HIGH/CRITICAL
+  findings in uv.lock. `bash bin/scan images` failed (exit 1) on
+  inventory-b01:0.1.0, Debian 12.15 packages, 87 HIGH and 2 CRITICAL
+  (libsqlite3-0 CVE-2025-7458 and zlib1g CVE-2023-45853).
+  Applicability unresolved. Stopped before PostgreSQL image scan.
+  No exceptions granted. Full scenarios and CI remain Not Executed.
+
+### Local remediation and retest — 2026-12-29
+
+Codex, Debian working tree based on 133b8c0. Target zero HIGH/CRITICAL
+reports on both built images and unchanged smoke behavior on a fresh DB.
+Standalone Trivy scan of postgres:16.11-bookworm also found 195 HIGH
+and 20 CRITICAL package findings. Rebased Python 3.12.16 and PostgreSQL
+16.16 on digest-pinned Alpine 3.25 images. Updated BusyBox in both and
+sqlite-libs in Python. Removed gosu from the DB image and run directly
+as postgres. No vulnerability exclusions or threshold changes.
+
+- `bash bin/scan images` passed, 0 HIGH/CRITICAL on each rebuilt image.
+  Trivy 0.69.3 scanned Alpine packages but lacked Alpine 3.25 EOL metadata
+  and reported using other vendors' severity ratings for some findings.
+- `bash bin/local smoke` passed. Ruff and mypy passed, one pre-migration
+  test and six post-migration tests passed, both seeds succeeded, measured
+  coverage 43%. Readiness 503/200/503 and liveness 200/200 as expected.
+  Temporary stack teardown succeeded. No persistent data migration tested.
+- `bash bin/scan source` passed (7 commits and directory clean in Gitleaks,
+  zero HIGH/CRITICAL in uv.lock). Persistent project renamed after smoke
+  to avoid old volumes. Bash syntax, Compose config and git diff checks passed.

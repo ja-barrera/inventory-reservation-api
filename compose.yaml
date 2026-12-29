@@ -9,7 +9,8 @@ x-service: &service
 
 services:
   db:
-    image: postgres:16.11-bookworm
+    image: inventory-b01-db:16.16
+    build: ./db
     command: ["postgres", "-c", "max_connections=80"]
     environment:
       POSTGRES_DB: inventory
