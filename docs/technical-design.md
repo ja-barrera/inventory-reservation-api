@@ -1,6 +1,6 @@
 # Inventory & Reservation API — Technical Design (A02)
 
-Framework: 1.5.1 | Project: 01 | Version: 0.4.6 | Status: Approved design — editorial revision
+Framework: 1.6.0 | Project: 01 | Version: 0.4.7 | Status: Approved design — methodology alignment
 
 Specification: [A01](project-specification.md) v0.4.3 (editorial revision of approved scope and targets). A01 and A02 retain their owner-approved requirements and design. Read the [project handoff](../AGENTS.md) and common framework before proceeding.
 
@@ -260,7 +260,7 @@ Explicitly review cost drivers (Fargate/ECR/RDS, ALB, networking, storage/backup
 | Per-instance throttling not global | Bound aggregate concurrency; document scaling effects; no Redis solely for quotas. | RNF-SEC-02 |
 | Reference budget targets unproven | Profile with load generator separated; fix bottlenecks or seek explicit target revision; never relax correctness. | RNF-SCA-01/02 |
 
-### Artifact selection (framework v1.5.1)
+### Artifact selection (framework v1.6.0)
 
 The table applies the common triggers to the **already approved scope**. Selection means required/planned, not implemented. A01/A02/three ADRs exist; the design selection does not assert implementation or validation status. See A07/A03 in the implementation repository for current evidence.
 
@@ -284,7 +284,7 @@ The only open behavior clarification is the pre-deadline decision vs post-deadli
 
 ## 8. Initial implementation backlog and validation plan
 
-This section seeds A03 during design. Prepare detailed versioned Markdown task files under `backlog/BNN-descriptive-task-name.md` as each task is ready for handoff. Preserve the seed IDs as stable cross-references. Each A03 task file is authoritative for task status, acceptance details and evidence within approved A01/A02. Follow the project handoff for engineering ownership and execution authorization.
+This section seeds A03 during design. Prepare detailed versioned Markdown task files under `backlog/BNN-descriptive-task-name.md` as each task is ready for handoff. Preserve the seed IDs as stable cross-references. Each A03 task file is authoritative for task status, acceptance details and evidence within approved A01/A02. Follow the project handoff for ownership, execution authorization and implementation independence. Record requirement/task/validation references in A03 and A05 with actual implementation paths, behavioral test names and evidence.
 
 | Item | Priority | Deliverable / acceptance | Requirements |
 |---|---|---|---|
@@ -352,8 +352,8 @@ Before execution, record the planned version, environment, commands, load and sa
 
 The living project README is the authoritative checkpoint. This section records the handoff snapshot.
 
-- Project 01 — Gate 01 and Gate 02 approved; A01 v0.4.3 and A02 v0.4.6 are editorial revisions under framework v1.5.1; the approved 20 requirements, three accepted ADRs, technical design, targets and seed dependencies remain unchanged.
+- Project 01 — Gate 01 and Gate 02 approved; A01 v0.4.3 remains approved; A02 v0.4.7 adopts implementation independence under framework v1.6.0; the approved 20 requirements, three accepted ADRs, technical design, targets and seed dependencies remain unchanged.
 - B01 was delivered under the Software Engineer's ownership and accountability, using Codex as the explicitly authorized implementation and validation tool. The mentor reviewed the evidence against the task DoD, and the owner ratified the favorable closure decision. This attribution does not imply direct manual execution or rewrite the execution record. PR #1 was merged at `4f54122d158a9c979a137b03799f2bd4ac952d2b`; reviewed main commit `d17c5ec2cde6c5f0c8da92650bdffec68f912b72`, Foundation CI run [52779702594](https://github.com/ja-barrera/inventory-reservation-api/actions/runs/52779702594) succeeded. Detailed task evidence is in the [completed B01 file](https://github.com/ja-barrera/inventory-reservation-api/blob/d17c5ec2cde6c5f0c8da92650bdffec68f912b72/backlog/B01-establish-project-foundation.md). The mentor reviewed recorded evidence and CI status, not private detailed CI logs or an independent execution. No personal proficiency is inferred, no full A05 validation scenario or later gate is claimed complete.
 - Current live sources: [repository](https://github.com/ja-barrera/inventory-reservation-api), its A07 README and A03 `backlog/` files. Merge updated documentation while preserving completed task evidence and live work.
-- Next authorized action: discuss the owner's remaining framework observations; B02 preparation remains paused until the owner instructs otherwise.
+- Next authorized action: discuss the owner's remaining framework observations; B02 preparation remains paused until the owner instructs otherwise. Review existing implementation artifacts against the new independence rule before continuing implementation; any necessary cleanup is performed by the Software Engineer or their explicitly authorized tool. B01 closure and prior validation evidence are preserved; the new rule has not been verified against the live repository in this release.
 - Clarification rule: §4 specifies the guarded transition uses the DB timestamp sampled after locks, and only committed effects count. A pre-deadline decision may commit afterwards. This preserves A02 interpretation; A01 could be read as requiring commit before expiry. Obtain explicit owner confirmation of the decision-time interpretation before B06; if the owner requires commit-time semantics, revise A01/A02/ADR as appropriate and reapprove before implementing that transition. Do not silently choose another semantics. Other gaps or failures follow the same change-control rule.
