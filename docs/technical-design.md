@@ -148,14 +148,14 @@ sequenceDiagram
   participant D as PostgreSQL
   C->>A: POST reservation + key
   A->>A: Authenticate, authorize, validate
-  A->>D: BEGIN; claim receipt key
+  A->>D: BEGIN, claim receipt key
   alt Equivalent committed receipt exists
     D-->>A: Stored status/body
     A->>D: End transaction
     A-->>C: Original outcome
   else New key
     A->>D: Lock SKU row FOR UPDATE
-    A->>D: Check stock; insert hold + update counters (if sufficient)
+    A->>D: Check stock, insert hold and update counters if sufficient
     A->>D: Store success or business conflict receipt
     A->>D: COMMIT
     D-->>A: Commit acknowledged
