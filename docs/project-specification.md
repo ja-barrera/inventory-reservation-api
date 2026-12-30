@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Project ID | 01 |
-| Framework | Engineering Portfolio Framework v1.3.2 |
+| Framework | Engineering Portfolio Framework v1.5.1 (scope approved under v1.3.2) |
 | Repository | `inventory-reservation-api` |
-| Artifact version | 0.4.2 |
+| Artifact version | 0.4.3 |
 | Status | Approved scope/targets — editorial revision |
 
 ## 1. Context and objectives
@@ -18,7 +18,7 @@ The project establishes the reusable production-engineering baseline for the por
 
 ## 2. Target capabilities
 
-The IDs and priorities reference the portfolio competency matrix. Approved targets and expected project evidence drive the work regardless of the owner's existing proficiency. No initial competency assessment or personal baseline is required. At closure, record learning demonstrated through the project in A06 and update the matrix with verified evidence.
+The IDs and priorities reference the portfolio competency matrix. Approved targets and expected project evidence drive the work. At closure, record demonstrated learning in A06 and update the matrix with verified evidence.
 
 | ID | Capability | Priority | Expected evidence |
 |---|---|---|---|
