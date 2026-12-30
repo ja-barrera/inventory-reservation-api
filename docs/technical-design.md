@@ -1,6 +1,6 @@
 # Inventory & Reservation API — Technical Design (A02)
 
-Framework: 1.7.0 | Project: 01 | Version: 0.4.9 | Status: Approved design — language standard alignment
+Framework: 1.7.0 | Project: 01 | Version: 0.4.10 | Status: Approved design — B02 handoff
 
 Specification: [A01](project-specification.md) v0.4.4 (editorial revision of approved scope and targets). A01 and A02 retain their owner-approved requirements and design. Read the [project handoff](../AGENTS.md) and common framework before proceeding.
 
@@ -487,7 +487,7 @@ The living project README is the authoritative checkpoint. This section records 
 
 ### Approved baseline
 
-Gate 01 and Gate 02 are approved. A01 v0.4.4 remains approved. A02 v0.4.9 adopts the English language standard under framework v1.7.0. The approved 20 requirements, three accepted ADRs, technical design, targets and seed dependencies remain unchanged.
+Gate 01 and Gate 02 are approved. A01 v0.4.4 remains approved. A02 v0.4.10 records the B02 handoff under framework v1.7.0. The approved 20 requirements, three accepted ADRs, technical design, targets and seed dependencies remain unchanged.
 
 ### B01 — Foundation (closed)
 
@@ -506,7 +506,7 @@ The mentor reviewed recorded evidence and CI status, not private detailed CI log
 
 Use the [live repository](https://github.com/ja-barrera/inventory-reservation-api), its A07 README and A03 `backlog/` files. Merge updated documentation while preserving completed task evidence and live work.
 
-The next authorized action is to discuss the owner's remaining framework observations; B02 preparation remains paused until the owner instructs otherwise.
+The owner has completed the current framework review and authorized preparation of [B02 — Establish domain and persistence foundations](../backlog/B02-establish-domain-persistence.md). The task is ready for the Software Engineer to review and implement once its prerequisites are verified. Implementation and task evidence remain pending. Discuss any further framework observations after B02 closes, if requested.
 
 Before resuming implementation, review existing implementation artifacts against the independence rule. Any necessary cleanup is performed by the Software Engineer or their explicitly authorized tool. B01 closure and prior validation evidence remain valid; repository compliance with the rule has not been verified in this release.
 

@@ -1,0 +1,79 @@
+# B02 — Establish domain and persistence foundations
+
+**Assignee:** Software Engineer / portfolio owner
+
+**Priority:** High | **Status:** Backlog  
+**Evidence status:** Not Executed
+
+## Description
+
+Establish the inventory and reservation domain model and its relational persistence foundation. The objective is to represent valid inventory and reservation states, reject invalid state, and verify stock conservation against real PostgreSQL data.
+
+B01 provides the repository, local database, migration and seed tooling, and CI foundation. Build on those existing facilities rather than replacing them.
+
+This task delivers domain rules, database schema, reproducible fixtures, and tests. It does not deliver the public business endpoints or the complete transactional use cases.
+
+## References and prerequisites
+
+- **Approved baseline:** [Project Specification (A01)](../docs/project-specification.md) v0.4.4; [Technical Design (A02)](../docs/technical-design.md) v0.4.10, particularly §§1–4 and §§5–8; framework v1.7.0.
+- **Requirements:** RF-01–RF-06 and RNF-REL-01. The task establishes the domain and persistence prerequisites for these requirements; their complete end-to-end acceptance remains with the later producing tasks and A05.
+- **Focus capabilities:** C03 (relational databases and SQL), C04 (concurrency and asynchronous processing), C05 (automated testing), and C18 (consistency and idempotency).
+- **Accepted decisions:** [ADR-001](../docs/adr/001-inventory-concurrency.md) governs locking and stock consistency; [ADR-002](../docs/adr/002-atomic-idempotency.md) and [ADR-003](../docs/adr/003-durable-expiry.md) constrain later receipt and expiry work. Preserve their compatibility.
+- **Validation contributions:** VAL-FUN-01, VAL-REL-01, VAL-MAI-01 and VAL-MAI-02. Record the task-level contributions without marking those complete project scenarios as Passed.
+
+B01 is closed with owner ratification ([recorded CI run](https://github.com/ja-barrera/inventory-reservation-api/actions/runs/52779702594)). Before coding, inspect the current repository, its living README and the completed B01 task. Merge the approved documentation and verify that the foundation remains usable on the current main branch.
+
+Review existing implementation artifacts against the implementation-independence rule in framework §6. If methodological references are present, remove them without altering behavior; preserve the original B01 evidence and verify the affected checks. Record any resulting cleanup separately from the new domain work in the task evidence. The mentor has not inspected the current implementation for this rule.
+
+## Acceptance criteria
+
+### Domain model and rules
+
+- [ ] Model inventory and reservations in the approved domain boundary. Keep business rules independent of HTTP and ORM dependencies. Use immutable SKU and buyer identity for a reservation, positive integer reservation quantities, and the four approved statuses: PENDING, CONFIRMED, CANCELLED and EXPIRED.
+- [ ] Represent inventory counters using integer quantities. Enforce the conservation rule `total_received = available + held + confirmed`; each counter is non-negative. Initial stock can be zero; restock and reserve quantities are positive. A reservation cannot exceed available stock. Apply the approved SKU format, quantity bounds and total limits in A02 §3, including explicit rejection of out-of-range values and protection against integer overflow.
+- [ ] Express the stock movements for reservation creation, confirmation, cancellation and expiration. Creation transfers available units to held; confirmation transfers held units to confirmed; cancellation and expiry release held units to available exactly once. Terminal states are final. Invalid transitions and insufficient-stock operations leave the previous domain state unchanged.
+- [ ] Cover the approved deadline rule in domain policy. Reservations have server-assigned UTC timestamps and a positive hold duration (default 300 s, configurable 1–3,600 s). Test eligibility using an explicit time input, including the exact expiry boundary. A pending hold remains held until release is committed. Preserve the open clarification in A02 §9: the decision-time versus commit-time semantics require owner confirmation before B06. B02 must not settle that clarification or implement the final transaction orchestration.
+
+### PostgreSQL persistence
+
+- [ ] Add a forward Alembic migration using the existing B01 migration path. Establish the inventory and reservation schema defined in A02 §3, including primary keys, the required foreign keys, bounded BIGINT counters, nonnegative and conservation CHECK constraints, positive reservation quantity, constrained status, UTC-compatible timestamps, expiry after creation, and finalized_at null only for PENDING. Preserve immutable identities and prevent deletion of referenced entities. Use overflow-safe arithmetic for the conservation constraint.
+- [ ] Establish the principal identity schema needed by the reservation foreign key, consistently with the approved logical model (ID, role, token digest, active flag and unique digest). Use synthetic test principals where needed. Credential provisioning, authentication, authorization and role/ownership enforcement at the API are delivered in B03; receipt persistence and atomic replay belong to B04.
+- [ ] Include the approved reservation indexes on (sku, status), (buyer_id, id), and the partial (expires_at, id) index for PENDING rows. Verify migration and constraint behavior against real PostgreSQL. Reuse the dedicated migration role and one-shot migration approach; preserve application startup and readiness behavior after the schema changes.
+- [ ] Extend the seed and fixture foundation with reproducible synthetic inventory and reservation data that reconciles exactly. Include pending, confirmed, cancelled, expired and overdue-but-still-pending reservations. Provide a bounded test fixture and retain compatibility with the approved reference dataset of 1,000 SKUs, 100,000 historical reservations and 1,000 test buyers. Complete secure buyer provisioning in B03 and use the full reference dataset for the applicable project validation scenarios.
+
+### Correctness testing and reconciliation
+
+- [ ] Write focused automated domain tests for valid and invalid quantities and SKU values, conservation, available-stock limits, each permitted stock movement, invalid and repeated terminal transitions, and expiry eligibility at the boundary. Verify that failed domain operations leave state unchanged.
+- [ ] Use real PostgreSQL integration tests to demonstrate that invalid rows or references are rejected and that valid fixtures can be migrated, inserted and queried. Verify the database constraint failures, including duplicate SKU, invalid counters, invalid quantity/status/timestamps, orphan references and overflow or out-of-bound values where applicable. Separate domain/application constraints from database constraints and document where each invariant is enforced.
+- [ ] Implement and test a reconciliation query or equivalent persistence verification against one consistent committed snapshot. Check the per-SKU conservation equation and equality of held and confirmed counters to sums of PENDING and CONFIRMED reservations respectively. Include overdue pending holds in the held sum; cancelled and expired reservations must not contribute to it. Demonstrate that the check detects a deliberately inconsistent fixture that satisfies row-level checks but violates a cross-table invariant. Run these checks on an isolated database and restore clean fixtures afterwards.
+- [ ] Exercise bounded real-PostgreSQL transaction behavior relevant to the foundation, such as rollback of partial writes and concurrent insertion of the same SKU. Use independent sessions and deterministic coordination where concurrency matters. Verify that rejected or rolled-back writes leave no unintended committed effects. These are foundation tests, not substitutes for the guarded multi-operation races in B06/B07 or the 10,000-operation contention drill in B11.
+
+### Quality, reproducibility and integration
+
+- [ ] Use the approved local resource limits, real PostgreSQL, pinned existing dependencies and the B01 CI workflow. From a clean checkout, the documented migration, seed, test and quality commands work with the new schema. Relevant tests, lint, type checks, builds and applicable dependency/image/secret scans pass. Report actual domain/application branch coverage; preserve the project target of at least 85%, along with tests for every implemented inventory invariant. Full project coverage and all authorization boundaries are verified later as defined in A01.
+- [ ] Keep implementation artifacts independent of the portfolio methodology. Use domain and technical naming in code, comments, tests, scripts and CI configuration. Establish traceability here using actual paths and behavioral test names.
+- [ ] Apply the Task Definition of Done, update the living README with verified commands and checkpoint, and record evidence tied to the reviewed and integrated version. Keep the task status in this file. Close only after mentor review and owner acceptance.
+
+## Evidence and closure
+
+Record the following evidence after execution. Use durable references and actual commands, environment, results and commit SHA. Include the execution method and relevant AI assistance where applicable.
+
+| Check | Expected evidence |
+|---|---|
+| Domain policy | Test names and outcomes for the domain rules, stock conservation, invalid transitions and expiry boundary. |
+| Persistence | Alembic revision and executed migration commands; PostgreSQL version and actual schema/constraint test results; verified readiness and seed commands. |
+| Reconciliation | Consistent snapshot results for valid and deliberately inconsistent fixtures, including overdue pending reservations. |
+| Transaction behavior | Actual rollback and bounded concurrency test outcomes, isolation conditions and reconciliation after the checks. |
+| Quality and integration | Local test/coverage, lint, type, build and security scan results; CI run and commit/PR references; evidence of implementation-independence review and any cleanup. |
+
+All checks are Not Executed at handoff. Stop on invariant violations, security failures or unsafe local resource consumption; correct and retest. Do not use public targets or AWS for validation.
+
+The full RNF-REL-01 acceptance target remains: zero conservation, negativity or duplicate terminal-effect violations after every tested race; exactly 100 successes and 9,900 terminal insufficient-stock conflicts in the 10,000-request drill, with held = 100, available = 0, confirmed = 0, all outcomes resolved within 120 s before expiry, repeated at least three times. B02 evidence contributes to this target without claiming the complete scenario or a later quality gate.
+
+After implementation, provide the updated task file and the repository commit/PR and CI run references for mentor review. Record observed outcomes, unresolved findings and the owner decision. Set Done only after the Task Definition of Done is satisfied and the owner ratifies closure.
+
+## Out of scope
+
+B03 authentication and authorization; B04 atomic idempotency receipts; B05 inventory HTTP endpoints; B06 reservation HTTP endpoints and full locked transaction flows; B07 expiry worker and receipt cleanup; later overload, observability, backup, performance and project validation work.
+
+The unresolved decision-time versus commit-time question is intentionally deferred to the approved clarification point before B06. Keep the design and acceptance targets unchanged; request owner approval for material changes.
