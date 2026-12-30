@@ -1,8 +1,8 @@
 # Inventory & Reservation API — Technical Design (A02)
 
-Framework: 1.3.2 | Project: 01 | Version: 0.4.3 | Status: Approved design — B01 handoff
+Framework: 1.4.0 | Project: 01 | Version: 0.4.4 | Status: Approved design — Markdown backlog alignment
 
-Specification: [A01](project-specification.md) v0.4.2. A01 scope and targets were approved by instruction to proceed; A02 was explicitly approved. The local-first and handoff policies are incorporated without changing the approved architecture or requirements. Read the [project handoff](../AGENTS.md) and common framework before proceeding. This document designs against all 20 requirements. Nothing below is a measured result.
+Specification: [A01](project-specification.md) v0.4.2 (unchanged; approved under framework v1.3.2). This revision adopts framework v1.4.0 for A03 without revising A01. A01 scope and targets were approved by instruction to proceed; A02 was explicitly approved. The local-first and handoff policies are incorporated without changing the approved architecture or requirements. Read the [project handoff](../AGENTS.md) and common framework before proceeding. This document designs against all 20 requirements. Nothing below is a measured result.
 
 ## 1. Architecture
 
@@ -260,13 +260,13 @@ Explicitly review cost drivers (Fargate/ECR/RDS, ALB, networking, storage/backup
 | Per-instance throttling not global | Bound aggregate concurrency; document scaling effects; no Redis solely for quotas. | RNF-SEC-02 |
 | Reference budget targets unproven | Profile with load generator separated; fix bottlenecks or seek explicit target revision; never relax correctness. | RNF-SCA-01/02 |
 
-### Artifact selection (framework v1.3.2)
+### Artifact selection (framework v1.4.0)
 
-The table applies the common triggers to the **already approved scope**. Selection means required/planned, not implemented. A01/A02/three ADRs exist; all executable artifacts and measured evidence remain pending.
+The table applies the common triggers to the **already approved scope**. Selection means required/planned, not implemented. A01/A02/three ADRs exist; the design selection does not assert implementation or validation status. See A07/A03 in the implementation repository for current evidence.
 
 | Artifact / trigger | Status | Rationale / requirements | Location or planned task |
 |---|---|---|---|
-| A01, A02, A03, A05, A06, A07 | Selected | Common artifacts; 20 requirements, five attributes and closure plan | A01/A02 exist; A03/A05 seeded here, transfer to tracker/A05 before applicable execution; maintain A07 during implementation; B12 completes A05/A06/A07 with actual evidence |
+| A01, A02, A03, A05, A06, A07 | Selected | Common artifacts; 20 requirements, five attributes and closure plan | A01/A02 exist; A03/A05 seeded here, detailed tasks in `backlog/BNN-title.md` and validation plan in A05 before applicable execution; maintain A07 during implementation; B12 completes A05/A06/A07 with actual evidence |
 | Container overview; context/component/deployment detail | Selected (embedded) | Single modular service + worker, proxy/DB/telemetry/backup; boundaries and topology | A02 §§1, 6; external actor and module responsibilities included, no separate diagrams needed |
 | HTTP interface / OpenAPI | Selected | RF-01–05, RF-07/08; auth and error contracts | A02 §3; generated OpenAPI and contract checks B03/B05/B06 |
 | Asynchronous event/message or external tool contract | Not Applicable | Internal DB polling has no broker/pub-sub or external tool API; RF-06 is worker state, not published events | A02 §§1, 4; no broker or AsyncAPI |
@@ -284,7 +284,7 @@ The only open behavior clarification is the pre-deadline decision vs post-deadli
 
 ## 8. Initial implementation backlog and validation plan
 
-This section is the seed for A03 (GitHub Issues), not a second permanent backlog. Move the items to the tracker when implementation starts. Preserve the seed IDs as stable cross-references; record their corresponding actual GitHub issue numbers. After transfer, A03 is authoritative for task status and acceptance details within approved A01/A02. The owner implements and runs tests by default; the mentor prepares plans and reviews owner-supplied results only. A separate implementation agent must receive explicit assignment.
+This section is the design-stage seed for A03, not a second permanent backlog. Prepare detailed versioned Markdown task files under `backlog/BNN-descriptive-task-name.md` as each task is ready for handoff. Preserve the seed IDs as stable cross-references. Each A03 task file is authoritative for task status, acceptance details and evidence within approved A01/A02. Do not create an external issue or board to duplicate it. The owner implements and runs tests by default; the mentor prepares plans and reviews owner-supplied results only. A separate implementation agent must receive explicit assignment.
 
 | Item | Priority | Deliverable / acceptance | Requirements |
 |---|---|---|---|
@@ -301,7 +301,7 @@ This section is the seed for A03 (GitHub Issues), not a second permanent backlog
 | B11 | High | Reproducible k6/async harness, query/caching and replica experiments | RNF-SCA-01/02, RNF-REL-01, C15 |
 | B12 | High | Complete regression, compatible schema migration and change exercise; finalize A05, A06 including AWS migration plan, and living README | all RF/RNF |
 
-B01–B04 establish foundations (B01 establishes migration/seed tooling; B02 defines and tests the domain schema and constraints); B05–B07 deliver vertical slices; B08–B10 may evolve alongside them; B11–B12 integrate and verify. Each issue must satisfy the framework Task DoD.
+B01–B04 establish foundations (B01 establishes migration/seed tooling; B02 defines and tests the domain schema and constraints); B05–B07 deliver vertical slices; B08–B10 may evolve alongside them; B11–B12 integrate and verify. Each task must satisfy the framework Task DoD.
 
 | Item | Prerequisites | Competency references |
 |---|---|---|
@@ -318,7 +318,7 @@ B01–B04 establish foundations (B01 establishes migration/seed tooling; B02 def
 | B11 | B05–B10 | C04, C08, C15, C18, C26 |
 | B12 | B01–B11; actual evidence available | all project focus IDs |
 
-For each issue, use the referenced A01 criteria and scenario table below to define acceptance, and approved design/ADRs as constraints. B01 is not authorization to implement all later tasks. B12 closes only after the owner reviews evidence and the required gates; publication follows Gate 05 approval.
+For each task, use the referenced A01 criteria and scenario table below to define acceptance, and approved design/ADRs as constraints. B01 is not authorization to implement all later tasks. B12 closes only after the owner reviews evidence and the required gates; publication follows Gate 05 approval.
 
 Initial A05 scenario mapping (all Not Executed; expected values authoritative in A01):
 
@@ -344,16 +344,17 @@ Before execution, record the planned version, environment, commands, load and sa
 ### Documentary cross-artifact review (v0.4.2)
 
 - Basis: A01/A02 v0.4.2; ADR-001/002/003 Accepted and unchanged; A03 seed B01–B12 and A05 seed VAL-FUN-01–VAL-OBS-02. Prior owner approvals cover A01 scope and design; this is process alignment, not new approval of results.
-- Forward review: 8/8 RF and 12/12 RNF have design, producing task and planned validation links in the table above; all five attributes and eight focus competencies are mapped. Use the complete acceptance conditions in A01 for each linked scenario (including every numeric threshold/zero-violation condition), not the short labels in the table. No validation scenarios have been executed; no results exist.
+- Forward review: 8/8 RF and 12/12 RNF have design, producing task and planned validation links in the table above; all five attributes and eight focus competencies are mapped. Use the complete acceptance conditions in A01 for each linked scenario (including every numeric threshold/zero-violation condition), not the short labels in the table. At the design-review snapshot, no validation scenarios had been executed; see current A03/A07 for subsequent task evidence.
 - Reverse review: all 12 seed items have approved requirement, risk, focus or enabling-work purpose; dependencies are acyclic; all 14 planned validation IDs reference A01. Selection documented above; no orphaned required artifact identified at design level. B12 is not the only producing link for any requirement.
-- Quality review outcome: Editorially aligned with the framework; no scope, target, architecture or ADR changed. One prior semantic ambiguity remains open (decision time vs commit time); block B06 until owner confirmation. Live issues remain outstanding; no initial competency assessment is required. Implementation/validation cannot be marked complete from this document.
+- Quality review outcome: Editorially aligned with the framework; no scope, target, architecture or ADR changed. One prior semantic ambiguity remains open (decision time vs commit time); block B06 until owner confirmation. Detailed A03 files were pending at the design-review snapshot; no initial competency assessment is required. Implementation/validation cannot be marked complete from this document.
 
 ## 9. Current handoff checkpoint
 
-- Project 01 — Gate 01 (Definition Ready) and Gate 02 (Design Ready) approved by the owner. All three ADRs remain Accepted. Scope, invariants, 20 requirements and architecture remain unchanged; v0.4.3 clarifies the architecture terminology and records the B01 handoff. Prior owner approval of scope and design retained; documentary review does not imply additional execution or gate completion.
-- Current phase: pre-implementation handoff. Owner is default implementer. Original chat assistant/new mentor: planning/review only, no coding/configuration/tests/experiment execution. No external implementation agent has been assigned a task in the recorded history.
-- B01 handoff prepared: [B01 issue draft](../backlog/B01-establish-project-foundation.md) (A03 transfer copy, not a permanent backlog). The human owner reviews/accepts the task, creates or identifies the repository, transfers the issue to GitHub and implements it. The mentor waits for owner-supplied evidence to review B01 against its acceptance criteria and Task DoD. No initial competency evaluation or automatic agent implementation.
-- Backlog: 12 seed items; B01 detailed draft prepared, no live GitHub issue or task execution verified. Validation: 14 planned scenarios, all Not Executed. No application code, deployment, cloud resources, project repository publication, implementation evidence or measured metrics exist.
-- Pending artifacts: A03 live issues (transfer B01 first), A05 detailed plan and eventual actual evidence, A06 and A07. Once the living project README exists, it supersedes this checkpoint for current status.
+Once the living project README exists, it is the authoritative current project checkpoint. The following is a handoff snapshot for this documentation-only package, not a second live status tracker.
+
+- Project 01 — Gate 01 and Gate 02 approved; A01 v0.4.2, three accepted ADRs and all 20 requirements unchanged. A02 v0.4.4 adopts framework v1.4.0 for A03 representation; the technical design, scope, targets and seed dependencies remain unchanged.
+- B01 was implemented and validated by Codex under the recorded explicit owner delegation, reviewed by the mentor against the task DoD, and the owner ratified the favorable closure decision. PR #1 was merged at `4f54122d158a9c979a137b03799f2bd4ac952d2b`; reviewed main commit `d17c5ec2cde6c5f0c8da92650bdffec68f912b72`, Foundation CI run [52779702594](https://github.com/ja-barrera/inventory-reservation-api/actions/runs/52779702594) succeeded. Detailed task evidence is in the [completed B01 file](https://github.com/ja-barrera/inventory-reservation-api/blob/d17c5ec2cde6c5f0c8da92650bdffec68f912b72/backlog/B01-establish-project-foundation.md). The mentor reviewed recorded evidence and CI status, not private detailed CI logs or an independent execution. No personal proficiency is inferred, no full A05 validation scenario or later gate is claimed complete.
+- Current live sources: [repository](https://github.com/ja-barrera/inventory-reservation-api), its A07 README and A03 `backlog/` files. This delivery does not modify the remote repository. Owner adopts the updated framework/documentation without replacing completed task evidence with an obsolete draft; preserve all live work.
+- Next authorized action: discuss the owner's remaining framework observations; B02 preparation remains paused until the owner instructs otherwise. No automatic implementation-agent assignment or B02 execution.
 - Clarification rule: §4 specifies the guarded transition uses the DB timestamp sampled after locks, and only committed effects count. A pre-deadline decision may commit afterwards. This preserves A02 interpretation; A01 could be read as requiring commit before expiry. Obtain explicit owner confirmation of the decision-time interpretation before B06; if the owner requires commit-time semantics, revise A01/A02/ADR as appropriate and reapprove before implementing that transition. Do not silently choose another semantics. Other gaps or failures follow the same change-control rule.
-- AWS migration is a plan only at closure. Real industry tools locally; no AWS emulation, cloud calls or provisioning. Do not create code or run tests solely as a consequence of receiving these files.
+- AWS migration remains a plan only at closure. Real industry tools locally; no AWS emulation, cloud calls or provisioning. No initial competency evaluation.
