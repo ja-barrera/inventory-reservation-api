@@ -1,11 +1,14 @@
 # B01 — Establish the project foundation
 
 **Project:** 01 — Inventory & Reservation API  
-**Artifact:** A03 — Owner-authorized local issue
+**Artifact:** A03 — Versioned Markdown task
 
 **Priority:** High | **Status:** Done
 
-**Assignee and local Docker operator:** Codex (Implementation Agent) | **Reviewer:** Owner
+**Assignee:** Software Engineer / portfolio owner
+
+**Execution method:** Codex as explicitly authorized implementation and local
+validation tool. The owner retains ownership, accountability and acceptance authority.
 
 ## Description
 
@@ -15,7 +18,8 @@ Keep one application package, `src/inventory/`, with domain, application, infras
 
 ## References and prerequisites
 
-- Framework v1.3.2; A01 v0.4.2 (`docs/project-specification.md`); A02 v0.4.3 (`docs/technical-design.md`), especially §§1–3, 5–6, 8–9. Gate 01 and Gate 02 approved; no predecessor issue.
+- Execution baseline: Framework v1.3.2, A01 v0.4.2 and A02 v0.4.3. Gate 01 and Gate 02 approved; no predecessor task. These are historical versions for the recorded implementation and evidence.
+- Current alignment: Framework v1.7.0, [A01 v0.4.4](../docs/project-specification.md) and [A02 v0.4.10](../docs/technical-design.md). Approved scope, targets and design remain unchanged. See A07 for the current project checkpoint.
 - Requirements: RNF-MAI-01/02 (foundation); contributes the scan/local-secret and test-isolation portion of RNF-SEC-02. Final acceptance remains in A01.
 - Competencies: C01, C05, C06, C19, C21.
 - ADR-001, ADR-002 and ADR-003 remain binding constraints for subsequent business behavior; B01 does not implement their transaction, receipt or expiry algorithms.
@@ -32,11 +36,11 @@ Keep one application package, `src/inventory/`, with domain, application, infras
 - [x] **Reproducibility and current documentation.** From a clean checkout the engineer can use documented commands (Makefile or equivalent) to set up, build/start, migrate, run the seed foundation, execute smoke/quality checks and perform safe teardown. A07 (`README.md`) records the approved artifact versions, local prerequisites, commands actually verified, issue mapping, current phase and pending work, and clearly labels the incomplete capabilities. It becomes the sole current checkpoint once created.
 - [x] **Task Definition of Done.** The authorized implementer runs the checks, records evidence and reviews affected documentation and references. The owner reviews and integrates the changes into main. Record the integration commit. No phase or full-project requirement is marked complete merely because this issue closes.
 
-## Evidence to attach to the issue
+## Evidence references
 
 | Check | Expected evidence |
 |---|---|
-| Repository / reproducibility | Commit SHA, GitHub issue reference and README commands verified from a clean checkout; tested runtime/dependency/image versions. |
+| Repository / reproducibility | Commit SHA, task file and PR references, README commands verified from a clean checkout; tested runtime/dependency/image versions. |
 | Local deployment / database | Actual Compose service/resource configuration, build/start result, real PostgreSQL check, liveness/readiness results including unavailable DB or migration mismatch; executed migration and seed-tool smoke results, environment and safe cleanup. |
 | CI / quality / security | Workflow run reference tied to SHA, actual check outcomes (lint, types, tests, coverage reporting, builds, scans); redacted relevant output and any corrective actions. |
 
@@ -48,7 +52,19 @@ B02–B12 deliver domain/schema and invariant behavior, tokens/authorization, id
 
 ## Handoff
 
-Owner retains review and integration authority. Attribute delegated implementation to Codex. Stop after B01.
+The Software Engineer owns the implementation deliverables and retains review,
+acceptance and integration authority. Preserve Codex's actual execution record
+and material assistance without attributing direct manual execution or independent
+proficiency to the owner. Await the next authorized implementation task.
+
+## Framework alignment — 2026-12-30
+
+Aligned current ownership, terminology and references with framework v1.7.0.
+The owner ratified B01 closure as recorded in A02 §9. Historical criteria,
+commands, failures, test results, commits and CI references below are preserved.
+This alignment does not rerun validation or apply the new independence rule
+retroactively to the recorded results. Existing seed text and runtime names
+contain task IDs and require cleanup under the applicable authorized scope.
 
 ## Execution log — 2026-12-28
 

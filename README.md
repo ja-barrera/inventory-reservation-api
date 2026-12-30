@@ -5,19 +5,26 @@ the local service, migration path and health probes.
 
 ## Current checkpoint
 
-A07 v0.1.4 · Framework v1.3.2 · owner approved Gates 01 and 02.
-[A01 v0.4.2](docs/project-specification.md) and
-[A02 v0.4.3](docs/technical-design.md) govern the work. See A02 §§1, 5 and 8
+A07 v0.1.5 · Framework v1.7.0 · owner approved Gates 01 and 02.
+[A01 v0.4.4](docs/project-specification.md) and
+[A02 v0.4.10](docs/technical-design.md) govern the work. See A02 §§1, 5 and 8
 for architecture, resource limits and cross-artifact review. §9 is historical.
 [ADRs 001–003](docs/adr/) remain accepted. Confirm expiry decision time before B06.
 
-[B01](backlog/B01-establish-project-foundation.md) complete. Codex implemented
-and validated the foundation under explicit delegation. The owner approved
+[B01](backlog/B01-establish-project-foundation.md) is complete under the Software
+Engineer's ownership and accountability. Codex was the explicitly authorized
+implementation and validation tool. The owner approved
 and merged PR #1 into main at `4f54122`. [Merge CI](https://github.com/ja-barrera/inventory-reservation-api/actions/runs/52632326382)
 passed checkout, both scans and smoke. Codex verified local up, migrate,
 seed and down on Debian with a fresh persistent volume.
 
-Await the next owner-supplied task and explicit implementation assignment.
+The owner-supplied [B02 task](backlog/B02-establish-domain-persistence.md)
+is prepared for review. Its implementation and evidence remain pending.
+Explicit task authorization is required before delegated implementation.
+
+Implementation independence review found task IDs in the seed text, local
+scripts and image names. Cleanup remains pending under the applicable
+authorized task. B01 closure and its historical validation evidence remain valid.
 No full A05 scenarios have run. No deployment or cloud validation.
 
 ## Local operation
@@ -46,7 +53,7 @@ bash bin/local down   # retain DB volume
 Run smoke separately with the persistent stack down. Use a clean checkout for
 `bash bin/scan source` and run `bash bin/scan images` after smoke.
 Scans require registry and vulnerability database downloads.
-See the [issue evidence](backlog/B01-establish-project-foundation.md) for execution status.
+See the [task evidence](backlog/B01-establish-project-foundation.md) for execution status.
 
 Python 3.12, FastAPI and Uvicorn serve HTTP. SQLAlchemy asyncpg reads the
 Alembic revision with a bounded probe. The migration role alone manages DDL.
@@ -59,4 +66,4 @@ for image tags. Optional host checks with uv 0.14.0 after `uv sync --locked`:
 Domain, use cases and worker packages await their first behavior. No business
 tables, buyer fixtures, proxy, expiry, telemetry, backup or load tests exist.
 Seed checks readiness without writing data. Skeleton coverage cannot establish
-the ≥85% domain/application branch target. Stop at B01 for owner review.
+the ≥85% domain/application branch target.
