@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Project ID | 01 |
-| Framework | Engineering Portfolio Framework v1.5.1 (scope approved under v1.3.2) |
+| Framework | Engineering Portfolio Framework v1.6.1 (scope approved under v1.3.2) |
 | Repository | `inventory-reservation-api` |
-| Artifact version | 0.4.3 |
+| Artifact version | 0.4.4 |
 | Status | Approved scope/targets — editorial revision |
 
 ## 1. Context and objectives
@@ -35,11 +35,27 @@ Reinforce C08 (performance), C09 (resilience), C14 (security), C19 (containers),
 
 ## 3. Scope and constraints
 
-**In scope:** a single inventory location; one SKU per reservation; SKU creation, positive restocking, inventory queries, reservation queries, reservation creation, confirmation, cancellation and automatic expiry; two pre-provisioned roles (inventory operator and buyer), buyer-specific reservation ownership; API and operational interfaces only.
+### In scope
 
-**Out of scope:** frontend, checkout/payment processing, orders/shipping, multi-warehouse allocation, multi-SKU reservations, stock transfers, returns, user registration, multi-tenancy, external commerce integrations, microservices, Kubernetes, AI features and mandatory cloud deployment.
+- A single inventory location and one SKU per reservation.
+- SKU creation, positive restocking and inventory queries.
+- Reservation queries, creation, confirmation, cancellation and automatic expiry.
+- Two pre-provisioned roles (inventory operator and buyer), with buyer-specific reservation ownership.
+- API and operational interfaces only.
 
-**Constraints:** Python is the primary language; relational persistence is required for the learning goal. FastAPI and PostgreSQL were the proposed baseline; [A02](technical-design.md) records the approved technology choices, transaction strategy, process topology and expiry scheduling. Use synthetic data and an isolated, reproducible local/containerized environment. No real AWS calls or provisioning are permitted during local development or CI, including load/fault tests. AWS migration planning is mandatory at closure; execution is out of scope unless separately approved. Data is non-sensitive; credentials still require protection. Run load/fault tests only in the authorized environment, with bounded client concurrency, time limits and resource budgets.
+### Out of scope
+
+Frontend, checkout and payment processing, orders and shipping, multi-warehouse allocation, multi-SKU reservations, stock transfers, returns, user registration, multi-tenancy, external commerce integrations, microservices, Kubernetes, AI features and mandatory cloud deployment.
+
+### Constraints
+
+Python is the primary language. Relational persistence is required for the learning goal. FastAPI and PostgreSQL were the proposed baseline; [A02](technical-design.md) records the approved technology choices, transaction strategy, process topology and expiry scheduling.
+
+Use synthetic data in an isolated, reproducible local or containerized environment. The data is non-sensitive, but credentials require protection.
+
+No real AWS calls or provisioning are permitted during local development or CI, including load and fault tests. AWS migration planning is mandatory at closure; execution requires separate approval.
+
+Run load and fault tests only in the authorized environment, with bounded client concurrency, time limits and resource budgets.
 
 ### Domain rules (authoritative business invariants)
 
@@ -79,20 +95,115 @@ All thresholds below are **approved acceptance targets**, not observed performan
 
 ### Quality acceptance criteria
 
-| ID | Attribute | Requirement / conditions | Measurable acceptance criterion |
-|---|---|---|---|
-| RNF-SEC-01 | Security | Authenticate callers, enforce role and ownership boundaries. | All defined anonymous, invalid credential, cross-owner and wrong-role tests deny access; zero unauthorized reads or mutations. |
-| RNF-SEC-02 | Security | Protect inputs, secrets and dependencies; limit abusive clients. | Invalid type/range/size inputs cannot corrupt state; injection tests pass; no committed secrets, no credentials in telemetry, no unresolved critical or exploitable high-severity findings. Excess traffic is explicitly rejected or bounded. Use TLS for non-loopback client access. |
-| RNF-REL-01 | Reliability | Preserve domain invariants across concurrent create/confirm/cancel/expire operations. | Zero conservation, negativity or duplicate terminal-effect violations after every tested race. In the 10,000-request drill, exactly 100 logical reservations succeed, the other 9,900 reach insufficient-stock conflicts after bounded retries, and final held = 100, available = 0, confirmed = 0; all outcomes resolve within 120 s before expiry. Repeat at least 3 times. |
-| RNF-REL-02 | Reliability | Handle duplicate commands, lost responses, process interruption and persistence outage. | Replay identical commands, including post-commit lost responses and restart, with zero duplicate business effects. No false success on outage; recover normal operation within 60 s after dependency restoration in the defined process-failure drill. No loss of acknowledged writes in process-restart tests. |
-| RNF-REL-03 | Reliability | Release expired reservations even after worker/application interruption. | Under nominal load, at least 99% of expired holds release within 5 s of expiry and all within 30 s; after expiry processing is restored, all overdue holds release within 60 s in a drill with 1,000 overdue holds. No post-expiry confirmation and no double release. |
-| RNF-REL-04 | Reliability | Recover from simulated destructive data loss. | Restore a verified backup to an isolated environment within 5 minutes for the reference dataset; demonstrate measured recovery point no older than 5 minutes at the scheduled disaster drill; verify restored inventory invariants and report any lost post-recovery-point writes. |
-| RNF-SCA-01 | Scalability | Meet the nominal workload within the reference system budget. | Sustain 200 offered requests/s for the full measured interval without dropped load; p95 <= 200 ms, p99 <= 500 ms for successful API operations (report by operation); unexpected request failures < 0.1%. Record resource saturation and achieved throughput. |
-| RNF-SCA-02 | Scalability | Characterize overload, sustained load and horizontal API scaling. | Complete the 2x ramp, 10x spike and 60-minute soak; bounded queues/connections, no crashes or invariant violation, explicit overload responses, return to nominal SLO within 60 s after traffic subsides. At nominal soak, maintain RNF-SCA-01 and show no sustained unbounded memory growth (final 10-minute median RSS <= 120% of first stable 10-minute median). If safe stop triggers, report failed criterion. Compare one vs. two API instances on identical total budget; explain measured benefit/limit rather than requiring linear speedup. |
-| RNF-MAI-01 | Maintainability | Automate quality gates and isolate business rules from transport/persistence concerns. | CI passes lint, type checks, dependency/secret scans and automated tests; >= 85% measured branch coverage of domain/application code and tests for every inventory invariant, transition and authorization boundary. |
-| RNF-MAI-02 | Maintainability | Demonstrate reproducibility and a bounded change. | From a clean checkout, another engineer can start the service, migrate/seed data and run tests using documented commands. Change hold-duration policy via its intended extension/configuration point without unrelated module edits, and pass regression tests. Execute one compatible schema migration against seeded data and verify invariants. |
-| RNF-OBS-01 | Observability | Provide correlated structured logs, metrics and request traces without secret exposure. | Dashboard reports latency percentiles, traffic, unexpected errors, saturation, conflicts, failed/overdue expiry and backlog; representative successful and failing requests trace from API to persistence and correlate with logs. Telemetry excludes credentials. |
-| RNF-OBS-02 | Observability | Detect and diagnose injected faults. | During a controlled persistence outage and expiry backlog drill, actionable alerts identify the affected subsystem within 60 s of their configured breach; use telemetry and a runbook to locate the cause and verify recovery within 5 minutes of alert (restoration test timing separately reported). |
+#### RNF-SEC-01 — Security
+
+Authenticate callers, enforce role and ownership boundaries.
+
+**Acceptance criteria:**
+
+- All defined anonymous, invalid credential, cross-owner and wrong-role tests deny access; zero unauthorized reads or mutations.
+
+#### RNF-SEC-02 — Security
+
+Protect inputs, secrets and dependencies; limit abusive clients.
+
+**Acceptance criteria:**
+
+- Invalid type/range/size inputs cannot corrupt state; injection tests pass; no committed secrets, no credentials in telemetry, no unresolved critical or exploitable high-severity findings.
+- Excess traffic is explicitly rejected or bounded.
+- Use TLS for non-loopback client access.
+
+#### RNF-REL-01 — Reliability
+
+Preserve domain invariants across concurrent create/confirm/cancel/expire operations.
+
+**Acceptance criteria:**
+
+- Zero conservation, negativity or duplicate terminal-effect violations after every tested race.
+- In the 10,000-request drill, exactly 100 logical reservations succeed, the other 9,900 reach insufficient-stock conflicts after bounded retries, and final held = 100, available = 0, confirmed = 0; all outcomes resolve within 120 s before expiry.
+- Repeat at least 3 times.
+
+#### RNF-REL-02 — Reliability
+
+Handle duplicate commands, lost responses, process interruption and persistence outage.
+
+**Acceptance criteria:**
+
+- Replay identical commands, including post-commit lost responses and restart, with zero duplicate business effects.
+- No false success on outage; recover normal operation within 60 s after dependency restoration in the defined process-failure drill.
+- No loss of acknowledged writes in process-restart tests.
+
+#### RNF-REL-03 — Reliability
+
+Release expired reservations even after worker/application interruption.
+
+**Acceptance criteria:**
+
+- Under nominal load, at least 99% of expired holds release within 5 s of expiry and all within 30 s; after expiry processing is restored, all overdue holds release within 60 s in a drill with 1,000 overdue holds.
+- No post-expiry confirmation and no double release.
+
+#### RNF-REL-04 — Reliability
+
+Recover from simulated destructive data loss.
+
+**Acceptance criteria:**
+
+- Restore a verified backup to an isolated environment within 5 minutes for the reference dataset; demonstrate measured recovery point no older than 5 minutes at the scheduled disaster drill; verify restored inventory invariants and report any lost post-recovery-point writes.
+
+#### RNF-SCA-01 — Scalability
+
+Meet the nominal workload within the reference system budget.
+
+**Acceptance criteria:**
+
+- Sustain 200 offered requests/s for the full measured interval without dropped load; p95 <= 200 ms, p99 <= 500 ms for successful API operations (report by operation); unexpected request failures < 0.1%.
+- Record resource saturation and achieved throughput.
+
+#### RNF-SCA-02 — Scalability
+
+Characterize overload, sustained load and horizontal API scaling.
+
+**Acceptance criteria:**
+
+- Complete the 2x ramp, 10x spike and 60-minute soak; bounded queues/connections, no crashes or invariant violation, explicit overload responses, return to nominal SLO within 60 s after traffic subsides.
+- At nominal soak, maintain RNF-SCA-01 and show no sustained unbounded memory growth (final 10-minute median RSS <= 120% of first stable 10-minute median).
+- If safe stop triggers, report failed criterion.
+- Compare one vs. two API instances on identical total budget; explain measured benefit/limit rather than requiring linear speedup.
+
+#### RNF-MAI-01 — Maintainability
+
+Automate quality gates and isolate business rules from transport/persistence concerns.
+
+**Acceptance criteria:**
+
+- CI passes lint, type checks, dependency/secret scans and automated tests; >= 85% measured branch coverage of domain/application code and tests for every inventory invariant, transition and authorization boundary.
+
+#### RNF-MAI-02 — Maintainability
+
+Demonstrate reproducibility and a bounded change.
+
+**Acceptance criteria:**
+
+- From a clean checkout, another engineer can start the service, migrate/seed data and run tests using documented commands.
+- Change hold-duration policy via its intended extension/configuration point without unrelated module edits, and pass regression tests.
+- Execute one compatible schema migration against seeded data and verify invariants.
+
+#### RNF-OBS-01 — Observability
+
+Provide correlated structured logs, metrics and request traces without secret exposure.
+
+**Acceptance criteria:**
+
+- Dashboard reports latency percentiles, traffic, unexpected errors, saturation, conflicts, failed/overdue expiry and backlog; representative successful and failing requests trace from API to persistence and correlate with logs.
+- Telemetry excludes credentials.
+
+#### RNF-OBS-02 — Observability
+
+Detect and diagnose injected faults.
+
+**Acceptance criteria:**
+
+- During a controlled persistence outage and expiry backlog drill, actionable alerts identify the affected subsystem within 60 s of their configured breach; use telemetry and a runbook to locate the cause and verify recovery within 5 minutes of alert (restoration test timing separately reported).
 
 No annual availability guarantee is claimed. All latency, failure, recovery and resource results refer to the documented test environment and scenario. RPO for destructive data loss is distinct from zero loss of acknowledged writes during ordinary process restart.
 
