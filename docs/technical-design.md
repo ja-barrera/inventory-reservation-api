@@ -1,6 +1,6 @@
 # Inventory & Reservation API — Technical Design (A02)
 
-Framework: 1.6.1 | Project: 01 | Version: 0.4.8 | Status: Approved design — editorial revision
+Framework: 1.7.0 | Project: 01 | Version: 0.4.9 | Status: Approved design — language standard alignment
 
 Specification: [A01](project-specification.md) v0.4.4 (editorial revision of approved scope and targets). A01 and A02 retain their owner-approved requirements and design. Read the [project handoff](../AGENTS.md) and common framework before proceeding.
 
@@ -387,7 +387,7 @@ Explicitly review cost drivers (Fargate/ECR/RDS, ALB, networking, storage/backup
 | Per-instance throttling not global | Bound aggregate concurrency; document scaling effects; no Redis solely for quotas. | RNF-SEC-02 |
 | Reference budget targets unproven | Profile with load generator separated; fix bottlenecks or seek explicit target revision; never relax correctness. | RNF-SCA-01/02 |
 
-### Artifact selection (framework v1.6.1)
+### Artifact selection (framework v1.7.0)
 
 The table applies the common triggers to the **already approved scope**. Selection means required/planned, not implemented. A01/A02/three ADRs exist; the design selection does not assert implementation or validation status. See A07/A03 in the implementation repository for current evidence.
 
@@ -487,7 +487,7 @@ The living project README is the authoritative checkpoint. This section records 
 
 ### Approved baseline
 
-Gate 01 and Gate 02 are approved. A01 v0.4.4 and A02 v0.4.8 are editorial revisions under framework v1.6.1. The approved 20 requirements, three accepted ADRs, technical design, targets and seed dependencies remain unchanged.
+Gate 01 and Gate 02 are approved. A01 v0.4.4 remains approved. A02 v0.4.9 adopts the English language standard under framework v1.7.0. The approved 20 requirements, three accepted ADRs, technical design, targets and seed dependencies remain unchanged.
 
 ### B01 — Foundation (closed)
 
