@@ -3,7 +3,7 @@
 **Assignee:** Software Engineer / portfolio owner
 
 **Priority:** High | **Status:** In Progress
-**Evidence status:** Steps 1 and 2 approved and committed; step 3 local checks Passed and owner approved; persistence work Not Executed
+**Evidence status:** Steps 1–3 approved and committed; step 4 local checks Passed and owner approved
 
 ## Description
 
@@ -254,8 +254,95 @@ Actual results:
 
 No database, container or security checks repeated for this pure domain step.
 No full-project coverage or validation scenario declared Passed. The owner
-approved step 3 and authorized its commit. Step 4 awaits approach review
-before implementation.
+approved step 3 and authorized its commit. Committed as `4f8093a`.
+No push performed.
+
+### Step 4 — Schema, privileges and readiness
+
+Owner approved the approach on 2026-12-31. Software Engineer is the assignee;
+Codex is the implementation and validation tool. Working tree based on
+`4f8093a`. Existing pinned Python and PostgreSQL dependencies unchanged.
+
+Added `migrations/versions/0002_inventory_schema.py`, a forward migration
+from 0001. Creates principal, inventory and reservation tables and the
+three approved reservation indexes. Principal roles are OPERATOR/BUYER;
+digests are unique 32-byte values. No credential provisioning implemented.
+Migration objects remain owned by migrator.
+
+| Invariant or boundary | Enforcement |
+|---|---|
+| Canonical SKU, nonnegative counters, storage total cap and conservation | Domain validation and database CHECKs; SQL casts counters to numeric before summing |
+| Per-command quantity bounds | Domain operations; reservation storage also checks 1–1e9, while inventory storage accommodates accumulated totals up to 1e15 |
+| Unique identities, valid references and deletion protection | Primary/unique keys and restrictive foreign keys |
+| Immutable principal ID, inventory SKU and reservation identity/quantity/creation/expiry facts | Database update triggers, including for migrator; runtime receives no update grants for these columns |
+| Status, finite timestamps, expiry/creation order and finalization presence/order | Database CHECKs and domain snapshot validation |
+| Transition eligibility, terminal guards and stock movements | Domain operations; database locking and final orchestration remain later work |
+| Cross-table inventory reconciliation | Deferred to the dedicated reconciliation step |
+| Principal writes and DDL | Migration role only; runtime has principal lookup, inventory/reservation SELECT/INSERT and column-limited UPDATE |
+
+Changed the bounded readiness probe to revision 0002. Only the tools service
+receives both runtime and migration secrets so integration tests can provision
+synthetic records and exercise restricted runtime access. API receives runtime
+only; migrations remain one-shot.
+
+Added `tests/test_schema.py`. Tests use real PostgreSQL, per-test transactions
+and unique synthetic records. Runtime privilege cases commit their own test
+records through migrator, then remove those records through migrator afterwards.
+The test suite is enabled only for isolated schema checks.
+
+Expected verification: successful fresh installation and 0001 upgrade on
+separate temporary volumes; passing constraint, identity, privilege and index
+checks; readiness 503 before migration, 200 after migration and 503 during DB
+outage; liveness 200. The smoke script verifies both paths within the approved
+resource envelope and removes only its temporary stacks.
+
+Actual environment: Debian 13.8, Docker 29.10.2, Compose 5.8.1,
+8 CPUs and 33330446336 bytes RAM. The database binary reported PostgreSQL
+16.16. Compose limits remain DB 2 CPU/4 GiB, API 1.25 CPU/2.5 GiB and
+tools 0.25 CPU/512 MiB. Migration paths run sequentially.
+
+Actual results:
+
+- Initial static checks found an unused test binding and SQLSTATE adapter
+  typing issues. Corrected the tests using an explicit SQLSTATE protocol,
+  then reran checks successfully.
+- Passed: Ruff format and lint, mypy (18 files), Bash syntax,
+  Compose configuration, implementation-independence review and
+  `git diff --check`. Historical B01 evidence unchanged.
+- Initial `bash bin/local smoke` passed 300 tests on each migration path.
+  Added explicit accepted-boundary, null-counter and operator-role cases
+  during review, then repeated both paths against the final version.
+- Final `bash bin/local smoke` passed (exit 0). Fresh project
+  `inventory-smoke-cbcf733b1ff434be` migrated directly to head; upgrade
+  project `inventory-smoke-64452d4df65e70bb` first reached 0001 and then
+  head. Each passed 307 tests, including 89 schema cases, with no skips.
+  Both also passed their pre-head readiness test. Repeated seed commands
+  succeeded. Readiness returned 503 before head, 200 after head and 503
+  during outage; liveness stayed 200. Temporary volumes and stacks removed.
+- Domain coverage remained 100% (40 branches) on both paths. The report
+  covered pytest's process; separately executed API and migration processes
+  were not instrumented. No full-project validation claim.
+
+Representative checks in `tests/test_schema.py`:
+
+- `test_schema_revision_valid_rows_and_indexes`.
+- `test_database_accepts_quantity_total_and_sku_boundaries`,
+  `test_database_rejects_counter_bounds` and
+  `test_database_rejects_unbalanced_counters_without_overflow`.
+- `test_database_rejects_invalid_reservation` and
+  `test_database_rejects_infinite_timestamps`.
+- `test_identity_guards_apply_even_to_migration_role`.
+- `test_runtime_cannot_manage_schema_principals_or_immutable_fields`
+  and `test_runtime_can_read_and_apply_permitted_stock_updates`.
+
+No existing persistent stack or data was migrated. Destructive downgrade
+was not executed. No new dependency or security scan result is claimed.
+Reproducible domain seeds, reconciliation and dedicated transaction drills
+remain for subsequent steps. The owner approved step 4 and authorized its
+commit. Pre-commit review passed formatting, lint, types, Bash and Compose
+checks. Migration, readiness code and integration tests matched the tested
+Docker image. The executable permission on bin/local is preserved.
+Step 5 awaits approach review before implementation. No push performed.
 
 The full RNF-REL-01 acceptance target remains: zero conservation, negativity or duplicate terminal-effect violations after every tested race; exactly 100 successes and 9,900 terminal insufficient-stock conflicts in the 10,000-request drill, with held = 100, available = 0, confirmed = 0, all outcomes resolved within 120 s before expiry, repeated at least three times. B02 evidence contributes to this target without claiming the complete scenario or a later quality gate.
 

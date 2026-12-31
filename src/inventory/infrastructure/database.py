@@ -6,7 +6,7 @@ from sqlalchemy import URL, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-REVISION = "0001"
+REVISION = "0002"
 
 
 def validate_environment() -> None:

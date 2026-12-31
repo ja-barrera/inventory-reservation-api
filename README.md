@@ -5,7 +5,7 @@ the local service, migration path and health probes.
 
 ## Current checkpoint
 
-A07 v0.1.8 · Framework v1.7.0 · owner approved Gates 01 and 02.
+A07 v0.1.9 · Framework v1.7.0 · owner approved Gates 01 and 02.
 [A01 v0.4.4](docs/project-specification.md) and
 [A02 v0.4.10](docs/technical-design.md) govern the work. See A02 §§1, 5 and 8
 for architecture, resource limits and cross-artifact review. §9 is historical.
@@ -22,9 +22,12 @@ The Software Engineer authorized Codex to execute the
 [B02 task](backlog/B02-establish-domain-persistence.md) in reviewed steps.
 Step 1 was approved and committed at `2f6f895`, including the SQLite
 security correction. Step 2's immutable domain snapshots were approved and
-committed at `8c0df50`. Step 3 adds stock movements, terminal transitions and
-explicit-time deadline policy. Local checks passed and the owner approved
-step 3 for commit. Next review step 4's persistence approach before implementation.
+committed at `8c0df50`. Step 3's stock movements and explicit-time policy
+were approved and committed at `4f8093a`. Step 4 adds schema revision 0002,
+database constraints, identity guards, indexes and restricted runtime grants.
+Fresh-install and upgrade checks passed on PostgreSQL 16.16, with 307 tests
+per path. The owner approved step 4 for commit. Next review step 5's approach
+to reproducible synthetic seeds and fixtures before implementation.
 B01 closure and its historical validation evidence remain valid.
 No full A05 scenarios have run. No deployment or cloud validation.
 
@@ -42,9 +45,10 @@ inventory-api:0.1.0 and inventory-db:16.16. These names and the secrets director
 initialize a fresh environment; commands do not reconnect to the former
 inventory-b01-alpine project or reuse ~/.local/share/inventory-b01.
 Previous volumes and credentials remain untouched. Stop a previous stack before
-starting this one on port 8000. Data migration is not part of this change.
+starting this one on port 8000. Existing-volume renaming and Bookworm-to-Alpine
+data migration are not included.
 Do not attach a Bookworm data directory to the Alpine PostgreSQL image.
-Only fresh initialization was tested.
+The new schema is tested on fresh volumes, both directly and through revision 0001.
 
 ```bash
 bash bin/local smoke  # fresh random project, removes its own volume on exit
@@ -55,6 +59,12 @@ bash bin/local migrate
 bash bin/local seed
 bash bin/local down   # retain DB volume
 ```
+
+The one-shot migration reaches revision 0002. Readiness requires this revision.
+The smoke command checks fresh installation and upgrade from revision 0001
+on separate temporary PostgreSQL volumes. API receives only runtime secrets.
+The tools service also receives the migration secret for isolated schema tests;
+the runtime role cannot write principals or manage the schema.
 
 Run smoke separately with the persistent stack down. Use a clean checkout for
 `bash bin/scan source` and run `bash bin/scan images` after smoke.
@@ -78,8 +88,10 @@ These calculations do not persist effects or establish transaction guarantees.
 Domain construction, movement and boundary tests run with
 `uv run --locked pytest -q tests/domain`.
 
-Use cases and worker packages await their first behavior. No business
-tables, buyer fixtures, proxy, expiry, telemetry, backup or load tests exist.
+The schema contains principal, inventory and reservation tables. Secure buyer
+provisioning and reproducible domain seeds remain pending. Use cases and worker
+packages await their first behavior. No proxy, expiry worker, telemetry,
+backup or load tests exist.
 Seed checks readiness without writing data. Step 3 measured 100% domain branch
 coverage for the implemented validation and operations. This does not establish
 full-project RNF-MAI-01 acceptance.

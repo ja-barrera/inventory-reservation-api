@@ -37,23 +37,34 @@ case "${1:-}" in
         trap 'dc down -v' EXIT
         dc config --quiet
         dc build api db
-        dc up -d --wait db
-        dc run --rm tools ruff check src tests migrations
-        dc run --rm tools mypy src tests migrations
-        dc run --rm -e EXPECTED_READY=no tools pytest -q tests/test_database.py
-        dc up -d api
-        status livez 200
-        status readyz 503
-        dc stop api
-        dc run --rm migrate
-        dc run --rm tools
-        dc run --rm tools
-        dc run --rm -e EXPECTED_READY=yes tools sh -ec 'coverage run -m pytest -q && coverage report'
-        dc start api
-        status readyz 200
-        dc stop db
-        status readyz 503
-        status livez 200
+        for migration_path in fresh upgrade; do
+            echo "Migration path: $migration_path"
+            dc up -d --wait db
+            if [[ "$migration_path" == fresh ]]; then
+                dc run --rm tools ruff check src tests migrations
+                dc run --rm tools mypy src tests migrations
+            else
+                dc run --rm migrate alembic upgrade 0001
+            fi
+            dc run --rm -e EXPECTED_READY=no tools pytest -q tests/test_database.py
+            dc up -d api
+            status livez 200
+            status readyz 503
+            dc stop api
+            dc run --rm migrate
+            dc run --rm tools
+            dc run --rm tools
+            dc run --rm -e EXPECTED_READY=yes -e SCHEMA_TESTS=yes tools sh -ec 'coverage run -m pytest -q && coverage report'
+            dc start api
+            status readyz 200
+            dc stop db
+            status readyz 503
+            status livez 200
+            dc down -v
+            if [[ "$migration_path" == fresh ]]; then
+                project="inventory-smoke-$(openssl rand -hex 8)"
+            fi
+        done
         ;;
     up)
         dc build api db
