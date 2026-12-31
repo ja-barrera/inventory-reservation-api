@@ -3,7 +3,7 @@
 **Assignee:** Software Engineer / portfolio owner
 
 **Priority:** High | **Status:** In Progress
-**Evidence status:** Step 1 local checks Passed after remediation; owner review pending; domain and persistence work Not Executed
+**Evidence status:** Steps 1 and 2 approved; step 2 local checks Passed; persistence work Not Executed
 
 ## Description
 
@@ -139,8 +139,61 @@ list verified sqlite-libs 3.54.1-r2 and its resolved musl dependency
   Alpine 3.25 was absent from its EOL metadata and that some severity
   ratings came from other vendors. These results apply to this scan date.
 
-The security blocker is resolved. Step 1 awaits owner review and commit
-approval. No commit or push performed, and no domain work started.
+The security blocker was resolved. The owner approved step 1 and its commit
+on 2026-12-31. Committed as `2f6f895` on `task/b02-domain-persistence`.
+No push performed.
+
+### Step 2 — Valid domain state
+
+Owner approved the proposed step on 2026-12-31. Software Engineer is the
+assignee; Codex implemented and validated the changes using the existing
+Python 3.12.16 virtual environment, Ruff 0.17.8, mypy 2.5.0 and locked
+dependencies. Working tree based on `2f6f895`. No new dependencies.
+
+Implemented `src/inventory/domain/models.py` and shared value validation in
+`src/inventory/domain/validation.py`, exported through the domain package.
+Inventory and reservation snapshots are immutable. Inventory construction
+enforces bounded integer counters, conservation and canonical SKU format;
+`Inventory.create` enforces the separate initial-stock quantity limit.
+Reservation construction validates UUID identities, quantity, enum status,
+timezone-aware timestamps, expiry after creation and finalization presence.
+Aware timestamps normalize to UTC; finalization cannot precede creation.
+Snapshot construction does not execute transitions or decide deadline
+eligibility. Those policies remain in the next reviewed step.
+
+Expected evidence: valid snapshots at accepted boundaries; invalid values
+rejected without coercion; immutable state; no HTTP/ORM dependencies; passing
+focused tests and static checks. Test coverage includes:
+
+- `tests/domain/test_inventory.py::test_initial_stock_is_available`,
+  `test_represent_accumulated_stock_up_to_total_limit`,
+  `test_reject_invalid_counter` and `test_reject_unbalanced_counters`.
+- `tests/domain/test_reservation.py::test_reject_invalid_quantity`,
+  `test_reject_untyped_identity`, `test_reject_terminal_state_without_finalization`,
+  `test_expiry_must_follow_creation` and `test_normalize_aware_timestamps_to_utc`.
+- Invalid SKU values, naive/absent timestamps, integer overflow boundaries,
+  booleans, floats and numeric strings; both models' immutable fields.
+
+Actual checks:
+
+- Initial mypy execution failed on intentionally invalid runtime values in
+  negative tests. Localized casts in those tests make the runtime-validation
+  intent explicit without weakening implementation types or disabling checks.
+- Passed: `.venv/bin/ruff format --check src tests migrations`,
+  `.venv/bin/ruff check src tests migrations` and
+  `.venv/bin/mypy src tests migrations` (14 files).
+- Passed: `.venv/bin/coverage run -m pytest -q`: 130 passed, including
+  125 domain cases; one PostgreSQL-only readiness test skipped because this
+  host run does not provide the Compose integration environment.
+- `.venv/bin/coverage report --include='*/inventory/domain/*' --show-missing`
+  measured 100% domain coverage, all 22 branches covered. Application
+  behavior is not yet implemented; no full-project coverage claim.
+
+Persistence and integration checks were not repeated for this pure domain
+step. The owner approved step 2 and authorized its commit on 2026-12-31.
+Codex reviewed the working tree and repeated formatting, lint, types and tests
+before committing. No unintended review changes were found. Step 3 awaits
+approach review before implementation.
 
 The full RNF-REL-01 acceptance target remains: zero conservation, negativity or duplicate terminal-effect violations after every tested race; exactly 100 successes and 9,900 terminal insufficient-stock conflicts in the 10,000-request drill, with held = 100, available = 0, confirmed = 0, all outcomes resolved within 120 s before expiry, repeated at least three times. B02 evidence contributes to this target without claiming the complete scenario or a later quality gate.
 
