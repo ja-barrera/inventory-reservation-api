@@ -3,7 +3,7 @@
 **Assignee:** Software Engineer / portfolio owner
 
 **Priority:** High | **Status:** In Progress
-**Evidence status:** Steps 1 and 2 approved; step 2 local checks Passed; persistence work Not Executed
+**Evidence status:** Steps 1 and 2 approved and committed; step 3 local checks Passed and owner approved; persistence work Not Executed
 
 ## Description
 
@@ -192,8 +192,70 @@ Actual checks:
 Persistence and integration checks were not repeated for this pure domain
 step. The owner approved step 2 and authorized its commit on 2026-12-31.
 Codex reviewed the working tree and repeated formatting, lint, types and tests
-before committing. No unintended review changes were found. Step 3 awaits
-approach review before implementation.
+before committing. No unintended review changes were found.
+Committed as `8c0df50`. No push performed.
+
+### Step 3 — Stock movements and deadline eligibility
+
+Owner approved the approach on 2026-12-31. Software Engineer remains the
+assignee; Codex implemented and validated the changes in the existing
+Python 3.12.16 environment with Ruff 0.17.8 and mypy 2.5.0.
+Working tree based on `8c0df50`; no dependency changes.
+
+Added `src/inventory/domain/operations.py`, exported through the domain
+package. Pure operations return new inventory state; reservation operations
+return inventory and reservation together. Restocking increases total and
+available within approved quantity/total limits. Reservation creation
+transfers available to held and accepts explicit identities, time and
+hold duration (default 300 s, integer range 1–3,600 s). It rejects insufficient
+stock and timestamp overflow. Confirmation transfers held to confirmed;
+cancellation and expiration return held to available.
+
+Finalization checks matching SKUs, pending status, sufficient held quantity
+and explicit UTC-compatible time not preceding creation. Confirmation and
+cancellation require time strictly before expiry; expiration requires time
+at or after expiry. Terminal transitions are rejected on terminal input
+state. Failures leave supplied snapshots unchanged. Insufficient stock and
+invalid transitions have distinct domain exception types.
+
+These functions calculate candidate state only. They do not read a clock,
+persist results, acquire locks, detect duplicate reservation IDs or make
+claims about concurrent application of stale snapshots. An overdue pending
+hold remains held until explicitly processed. Database orchestration must
+commit returned effects together in later work. The decision-time versus
+commit-time clarification remains open before B06.
+
+Expected checks: precise stock movements, conservation, strict quantity and
+hold bounds, immutable input state, terminal guards and exact deadline
+eligibility. Added `tests/domain/test_operations.py`, including:
+
+- `test_restock_rejects_total_overflow_without_changing_state` and
+  `test_reserve_rejects_insufficient_stock_without_changing_state`.
+- `test_confirm_and_cancel_reject_at_or_after_deadline`,
+  `test_expire_rejects_before_deadline` and
+  `test_expire_releases_overdue_pending_hold`.
+- `test_terminal_state_prevents_repeated_or_conflicting_effects`
+  covers all nine ordered pairs of terminal actions.
+- `test_mixed_lifecycle_preserves_other_holds_and_confirmed_stock`
+  verifies partial releases, accumulated confirmations and restocking
+  across three distinct reservations.
+- Invalid quantities, identities, naive time, hold-duration bounds,
+  timestamp overflow, mismatched SKUs and insufficient held counters.
+
+Actual results:
+
+- Passed: Ruff format and lint; mypy checked 16 files.
+- Passed: `.venv/bin/coverage run -m pytest -q`, 217 passed
+  (87 new operation cases), one PostgreSQL-only readiness test skipped.
+- `.venv/bin/coverage report --include='*/inventory/domain/*' --show-missing`
+  measured 100% domain coverage with all 40 branches covered.
+- Domain import verification passed without FastAPI, Pydantic, SQLAlchemy
+  or infrastructure imports.
+
+No database, container or security checks repeated for this pure domain step.
+No full-project coverage or validation scenario declared Passed. The owner
+approved step 3 and authorized its commit. Step 4 awaits approach review
+before implementation.
 
 The full RNF-REL-01 acceptance target remains: zero conservation, negativity or duplicate terminal-effect violations after every tested race; exactly 100 successes and 9,900 terminal insufficient-stock conflicts in the 10,000-request drill, with held = 100, available = 0, confirmed = 0, all outcomes resolved within 120 s before expiry, repeated at least three times. B02 evidence contributes to this target without claiming the complete scenario or a later quality gate.
 

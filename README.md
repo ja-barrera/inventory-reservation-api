@@ -5,7 +5,7 @@ the local service, migration path and health probes.
 
 ## Current checkpoint
 
-A07 v0.1.7 · Framework v1.7.0 · owner approved Gates 01 and 02.
+A07 v0.1.8 · Framework v1.7.0 · owner approved Gates 01 and 02.
 [A01 v0.4.4](docs/project-specification.md) and
 [A02 v0.4.10](docs/technical-design.md) govern the work. See A02 §§1, 5 and 8
 for architecture, resource limits and cross-artifact review. §9 is historical.
@@ -21,10 +21,10 @@ seed and down on Debian with a fresh persistent volume.
 The Software Engineer authorized Codex to execute the
 [B02 task](backlog/B02-establish-domain-persistence.md) in reviewed steps.
 Step 1 was approved and committed at `2f6f895`, including the SQLite
-security correction. The owner approved step 2's immutable inventory and
-reservation snapshots, value validation and focused tests for commit.
-Next review step 3's approach to stock movements and deadline eligibility.
-Domain persistence remains pending in subsequent reviewed steps.
+security correction. Step 2's immutable domain snapshots were approved and
+committed at `8c0df50`. Step 3 adds stock movements, terminal transitions and
+explicit-time deadline policy. Local checks passed and the owner approved
+step 3 for commit. Next review step 4's persistence approach before implementation.
 B01 closure and its historical validation evidence remain valid.
 No full A05 scenarios have run. No deployment or cloud validation.
 
@@ -69,13 +69,17 @@ for image tags. Optional host checks with uv 0.14.0 after `uv sync --locked`:
 `uv run --locked mypy src tests migrations` and
 `uv run --locked pytest -q tests/test_settings.py`.
 
-The domain currently validates inventory and reservation snapshots using only
-Python's standard library. Timezone-aware timestamps are stored in UTC;
-naive timestamps are rejected. Domain construction and boundary tests run with
+The domain validates inventory and reservation snapshots and calculates restock,
+reserve, confirm, cancel and expire results using Python's standard library.
+Operations return new immutable state. Reservation creation accepts explicit
+identities, time and a hold duration (default 300 s, range 1–3,600 s).
+Timezone-aware timestamps are stored in UTC; naive timestamps are rejected.
+These calculations do not persist effects or establish transaction guarantees.
+Domain construction, movement and boundary tests run with
 `uv run --locked pytest -q tests/domain`.
 
 Use cases and worker packages await their first behavior. No business
 tables, buyer fixtures, proxy, expiry, telemetry, backup or load tests exist.
-Seed checks readiness without writing data. Step 2 measured 100% domain branch
-coverage for the implemented snapshot validation. This does not establish
+Seed checks readiness without writing data. Step 3 measured 100% domain branch
+coverage for the implemented validation and operations. This does not establish
 full-project RNF-MAI-01 acceptance.
