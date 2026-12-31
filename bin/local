@@ -7,7 +7,7 @@ if compgen -e | grep -E '^(AWS_|BOTO_|CLOUD_|PG|DATABASE_URL)|ENDPOINT' >/dev/nu
 fi
 export PROFILE="${PROFILE:-local}"
 [[ "$PROFILE" == local || "$PROFILE" == ci ]]
-export SECRET_DIR="$HOME/.local/share/inventory-b01"
+export SECRET_DIR="$HOME/.local/share/inventory-local"
 umask 077
 mkdir -p "$SECRET_DIR"
 chmod 700 "$SECRET_DIR"
@@ -20,7 +20,7 @@ for name in runtime migrator admin; do
     [[ $(wc -c < "$file") == 64 ]]
 done
 dc() { docker compose --env-file /dev/null -f compose.yaml -p "$project" "$@"; }
-project=inventory-b01-alpine
+project=inventory-local
 status() {
     local code
     for attempt in {1..20}; do
@@ -33,7 +33,7 @@ status() {
 }
 case "${1:-}" in
     smoke)
-        project="b01-$(openssl rand -hex 8)"
+        project="inventory-smoke-$(openssl rand -hex 8)"
         trap 'dc down -v' EXIT
         dc config --quiet
         dc build api db

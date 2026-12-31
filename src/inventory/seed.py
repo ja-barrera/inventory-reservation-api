@@ -1,4 +1,4 @@
-"""Validate seed prerequisites. B01 has no domain data to insert."""
+"""Validate schema readiness before fixture data is configured."""
 
 import asyncio
 
@@ -10,7 +10,7 @@ async def main() -> None:
     try:
         if not await ready(engine):
             raise SystemExit("Migrate the local database before seeding")
-        print("Schema ready. No B01 fixtures.")
+        print("Schema ready. No fixtures configured.")
     finally:
         await engine.dispose()
 

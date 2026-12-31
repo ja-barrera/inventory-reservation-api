@@ -1,6 +1,6 @@
 FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 FROM python:3.12.16-alpine3.25@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc
-RUN apk add --no-cache --upgrade busybox=1.38.0-r13 sqlite-libs=3.54.1-r1
+RUN apk add --no-cache --upgrade busybox=1.38.0-r13 sqlite-libs=3.54.1-r2
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /srv
 COPY pyproject.toml uv.lock alembic.ini ./

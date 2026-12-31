@@ -1,5 +1,5 @@
 x-service: &service
-  image: inventory-b01:0.1.0
+  image: inventory-api:0.1.0
   networks: [private]
   environment:
     PROFILE: ${PROFILE:-local}
@@ -9,7 +9,7 @@ x-service: &service
 
 services:
   db:
-    image: inventory-b01-db:16.16
+    image: inventory-db:16.16
     build: ./db
     command: ["postgres", "-c", "max_connections=80"]
     environment:

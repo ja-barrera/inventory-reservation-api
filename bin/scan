@@ -12,7 +12,7 @@ case "${1:-}" in
     images)
         archive=$(mktemp -d)
         trap 'rm -f "$archive/image.tar" && rmdir "$archive"' EXIT
-        for image in inventory-b01:0.1.0 inventory-b01-db:16.16; do
+        for image in inventory-api:0.1.0 inventory-db:16.16; do
             echo "Scanning $image"
             docker image save -o "$archive/image.tar" "$image"
             docker run --rm -v "$archive:/scan:ro" "$trivy" image "${flags[@]}" --input /scan/image.tar

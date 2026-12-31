@@ -2,8 +2,8 @@
 
 **Assignee:** Software Engineer / portfolio owner
 
-**Priority:** High | **Status:** Backlog  
-**Evidence status:** Not Executed
+**Priority:** High | **Status:** In Progress
+**Evidence status:** Step 1 local checks Passed after remediation; owner review pending; domain and persistence work Not Executed
 
 ## Description
 
@@ -66,7 +66,81 @@ Record the following evidence after execution. Use durable references and actual
 | Transaction behavior | Actual rollback and bounded concurrency test outcomes, isolation conditions and reconciliation after the checks. |
 | Quality and integration | Local test/coverage, lint, type, build and security scan results; CI run and commit/PR references; evidence of implementation-independence review and any cleanup. |
 
-All checks are Not Executed at handoff. Stop on invariant violations, security failures or unsafe local resource consumption; correct and retest. Do not use public targets or AWS for validation.
+At handoff, all checks were Not Executed. See the execution record below for
+subsequent task evidence. Stop on invariant violations, security failures or
+unsafe local resource consumption; correct and retest. Do not use public
+targets or AWS for validation.
+
+### Step 1 — Implementation independence
+
+Owner authorized this step on 2026-12-31. Software Engineer is the assignee;
+Codex is the authorized implementation and validation tool. Working branch:
+`task/b02-domain-persistence`, based on handoff commit `101dd96`.
+Review and commit approval are required before advancing to domain work.
+
+Changes replace task IDs in `compose.yaml`, `bin/local`, `bin/scan`
+and `src/inventory/seed.py` with technical names. Runtime images become
+`inventory-api:0.1.0` and `inventory-db:16.16`; persistent project and
+secret directory use `inventory-local`; temporary projects use
+`inventory-smoke-<random>`. No schema or business behavior change.
+Old volumes and credentials are not migrated or removed. Historical B01
+records remain unchanged.
+
+Planned checks: Bash syntax and Compose configuration; implementation-reference
+review; `bash bin/local smoke` with real PostgreSQL; source and image scans.
+Expect unchanged migration, repeated seed and health behavior, passing quality
+checks, no leaked secrets and no HIGH/CRITICAL scan findings. Record actual
+results before requesting review.
+
+Actual environment: Debian 13.8, Docker 29.10.2, Compose 5.8.1,
+8 CPUs and 33330446336 bytes RAM. Existing pinned dependencies unchanged.
+
+- Passed: Bash syntax for both scripts, Compose configuration, implementation
+  reference search and `git diff --check`. Historical B01 file unchanged.
+- Passed: `bash bin/scan source` (exit 0). Gitleaks scanned 19 commits
+  and the directory without leaks. Trivy reported zero HIGH/CRITICAL
+  findings in uv.lock with the script's configured production dependency scope.
+- Failed: `bash bin/scan images` (exit 1) on `inventory-api:0.1.0`.
+  Trivy 0.69.3 reported CVE-2026-154739 and CVE-2026-154740, both HIGH,
+  in sqlite-libs 3.54.1-r1. The report lists 3.54.1-r2 as fixed.
+  The SQLite pin predates this step; exploitability has not been assessed.
+  PostgreSQL image scan Not Executed because the script stopped at the API.
+  No findings excluded and no dependency changes made.
+- Passed: `bash bin/local smoke` (exit 0), started before the security
+  failure. Both renamed images built. Ruff passed; mypy checked 9 files.
+  `tests/test_database.py::test_actual_revision` passed before migration
+  (1 test) and the full suite passed after migration (6 tests).
+  Both seeds printed `Schema ready. No fixtures configured.`
+  Readiness returned 503 before migration, 200 after migration and 503
+  during DB outage; liveness returned 200 before migration and during
+  outage. Foundation coverage remained 43%; no domain coverage claim.
+  Temporary project `inventory-smoke-ed89c72d5c217c99` and its volume
+  were removed successfully by the script.
+
+### Step 1 — Authorized security correction and retest
+
+On 2026-12-31 the owner authorized fixing the findings. Updated the
+Dockerfile pin from sqlite-libs 3.54.1-r1 to 3.54.1-r2. The image package
+list verified sqlite-libs 3.54.1-r2 and its resolved musl dependency
+1.2.6-r9. Same environment and branch as the initial step.
+
+- Passed: `bash bin/local smoke` (exit 0). Both images built, Ruff passed
+  and mypy checked 9 files. One test passed before migration and six after
+  migration. Migration and both seeds succeeded. Readiness 503/200/503
+  and liveness 200/200 matched expectations; foundation coverage 43%.
+  Temporary project `inventory-smoke-a61d1fcf28d19025` and its volume
+  were removed successfully.
+- Passed: `bash bin/scan source` (exit 0). Gitleaks scanned 19 commits
+  and the directory without leaks. Trivy reported zero HIGH/CRITICAL
+  findings in uv.lock under the configured production dependency scope.
+- Passed: `bash bin/scan images` (exit 0). Both `inventory-api:0.1.0`
+  and `inventory-db:16.16` reported zero HIGH/CRITICAL findings.
+  No vulnerability exclusions or threshold changes. Trivy warned that
+  Alpine 3.25 was absent from its EOL metadata and that some severity
+  ratings came from other vendors. These results apply to this scan date.
+
+The security blocker is resolved. Step 1 awaits owner review and commit
+approval. No commit or push performed, and no domain work started.
 
 The full RNF-REL-01 acceptance target remains: zero conservation, negativity or duplicate terminal-effect violations after every tested race; exactly 100 successes and 9,900 terminal insufficient-stock conflicts in the 10,000-request drill, with held = 100, available = 0, confirmed = 0, all outcomes resolved within 120 s before expiry, repeated at least three times. B02 evidence contributes to this target without claiming the complete scenario or a later quality gate.
 

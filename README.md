@@ -5,7 +5,7 @@ the local service, migration path and health probes.
 
 ## Current checkpoint
 
-A07 v0.1.5 · Framework v1.7.0 · owner approved Gates 01 and 02.
+A07 v0.1.6 · Framework v1.7.0 · owner approved Gates 01 and 02.
 [A01 v0.4.4](docs/project-specification.md) and
 [A02 v0.4.10](docs/technical-design.md) govern the work. See A02 §§1, 5 and 8
 for architecture, resource limits and cross-artifact review. §9 is historical.
@@ -18,13 +18,13 @@ and merged PR #1 into main at `4f54122`. [Merge CI](https://github.com/ja-barrer
 passed checkout, both scans and smoke. Codex verified local up, migrate,
 seed and down on Debian with a fresh persistent volume.
 
-The owner-supplied [B02 task](backlog/B02-establish-domain-persistence.md)
-is prepared for review. Its implementation and evidence remain pending.
-Explicit task authorization is required before delegated implementation.
-
-Implementation independence review found task IDs in the seed text, local
-scripts and image names. Cleanup remains pending under the applicable
-authorized task. B01 closure and its historical validation evidence remain valid.
+The Software Engineer authorized Codex to execute the
+[B02 task](backlog/B02-establish-domain-persistence.md) in reviewed steps.
+Step 1 aligns implementation naming with the independence rule. Two HIGH
+SQLite findings found during validation were resolved by pinning
+sqlite-libs 3.54.1-r2. Smoke and security checks passed; owner review
+and commit are pending. Domain work has not started.
+B01 closure and its historical validation evidence remain valid.
 No full A05 scenarios have run. No deployment or cloud validation.
 
 ## Local operation
@@ -33,12 +33,17 @@ Use Bash on Linux (tested on Debian 13.8 with Docker 29.10.2 and Compose v5.8.1)
 OpenSSL, curl, Docker access, free loopback port 8000 and at least 4 CPUs / 8 GiB.
 Run from the project root in an isolated shell. No AWS credentials or endpoints.
 The wrapper ignores dotenv files. Set PROFILE=local (default) or ci.
-Generated role passwords stay under ~/.local/share/inventory-b01 in a mode 0700
+Generated role passwords stay under ~/.local/share/inventory-local in a mode 0700
 directory. Files allow container users to read individual mounted secrets.
 Keep them with the persistent database. Never print or commit them.
-The persistent project name is now inventory-b01-alpine to isolate the new
-PostgreSQL 16.16 volume from any previous inventory-b01 stack. Do not attach a
-Bookworm data directory to this image. Only fresh initialization was tested.
+The persistent Compose project is inventory-local. Images are
+inventory-api:0.1.0 and inventory-db:16.16. These names and the secrets directory
+initialize a fresh environment; commands do not reconnect to the former
+inventory-b01-alpine project or reuse ~/.local/share/inventory-b01.
+Previous volumes and credentials remain untouched. Stop a previous stack before
+starting this one on port 8000. Data migration is not part of this change.
+Do not attach a Bookworm data directory to the Alpine PostgreSQL image.
+Only fresh initialization was tested.
 
 ```bash
 bash bin/local smoke  # fresh random project, removes its own volume on exit
